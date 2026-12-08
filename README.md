@@ -55,7 +55,28 @@ Para rodar num servidor caseiro (ou em qualquer máquina com [Docker](https://do
 docker compose up -d --build
 ```
 
-O site fica em `http://IP-DO-COMPUTADOR:8090`. Para usar outra porta, troque o lado esquerdo de `"8090:8090"` no `docker-compose.yml`. As TVs pareadas ficam no volume `tv90-dados`, então o código de cada TV continua o mesmo depois de reiniciar o container. Para atualizar depois de um `git pull`, rode o mesmo comando de novo.
+O site fica em `http://IP-DO-COMPUTADOR:8090` (e o gerenciador de lista em `http://IP-DO-COMPUTADOR:8090/lista/`). Para usar outra porta, troque o lado esquerdo de `"8090:8090"` no `docker-compose.yml`. As TVs pareadas (`salas.json`), a lista editada (`tv90_lista.json`), fontes e fila de revisão ficam salvos diretamente na pasta local `./data` (mapeada para `/data` no container), permitindo recriar ou apagar o container sem perder alterações. Para atualizar depois de um `git pull`, rode o mesmo comando de novo.
+
+## Modificações deste fork
+
+Sobre a base histórica de [`notafunnyguysudo/tv90_lista_opensource`](https://github.com/notafunnyguysudo/tv90_lista_opensource), o servidor Docker e controle remoto de [`KsmKayk/tv90_lista_opensource`](https://github.com/KsmKayk/tv90_lista_opensource) e ideias/acervo inicial de fontes de [`tvsaudadeseternas/tvsaudadeseternas.github.io`](https://github.com/tvsaudadeseternas/tvsaudadeseternas.github.io), este repositório adiciona um gerenciador completo em **`/lista/`** para manter a programação sem editar arquivos manualmente nem reconstruir o container:
+
+- **Gerenciador de Grade (`/lista/` — aba `Grade Atual`)**:
+  - Tabela com cabeçalho fixo (*sticky*), ordenação por qualquer coluna, paginação padrão de 100 itens e badges coloridos por emissora, dia, horário e flags (`Kids` / `Música`).
+  - Busca textual e filtros multi-valor com *pills* removíveis (Programa com *autocomplete*, Emissora, Dia, Horário e Flag).
+  - **Preview de vídeo** ao clicar no título (ou `▶`) e abertura do canal do YouTube em nova aba ao clicar no nome do canal.
+  - **Edição individual e em lote** com seleção parcial estilo Excel (*indeterminate* / `— Manter atual —`), preservando campos não alterados, além de exclusão em lote com confirmação.
+  - **`+ Adicionar` em 2 etapas** via `yt-dlp` (com fallback automático via `oEmbed` + edição manual para vídeos com restrição de idade), detectando duplicados e permitindo classificar linha a linha antes de salvar.
+  - **Importar e Exportar (`Grade JSON/TSV`, `Fontes JSON`, `Backup Completo JSON`)**: na importação, faz pré-análise contra a base atual (chave composta `id + canal + dia + horarios`), permite filtrar por emissora, escolher itens em checklist manual e aplicar nos modos **Só novos (Mesclar)**, **Atualizar duplicados** ou **Substituir tudo**.
+  - **Checador de links mortos**: verifica em lote via `oEmbed` quais vídeos estão indisponíveis/privados (`OFFLINE`) sem apagar nada automaticamente, limpando o status conforme os vídeos são removidos.
+- **Fontes Monitoradas (aba `Fontes` · `servidor/fontes.js`)**:
+  - Cadastro de canais e playlists do YouTube com padrão sugerido, limites configuráveis livres para **1ª sync** e **demais syncs**, **duração mínima/máxima (em minutos)**, **Regras Globais** + regras adicionais por fonte, ordenação nas colunas, **Log da última sincronização** e agendamento automático por **dias da semana + horário exato**.
+- **Fila de Revisão e Ignorados (aba `Revisão`)**:
+  - Colunas separadas (**Vídeo**, **Fonte**, **Duração**), filtros por Fonte, Duração e Emissora, ordenação por coluna, **exclusão direta (`🗑`)** sem passar por Ignorados e **edição/aprovação rápida dentro do modal de Preview**.
+- **Performance & Player**:
+  - Entrega dinâmica de `/tv90_lista_completa.js` e respostas JSON grandes comprimidas com **`gzip`** nativo (`zlib`), além do controle de volume pelo *scroll* do mouse na TV.
+- **Persistência desacoplada do container (`./data`)**:
+  - `tv90_lista_completa.json` permanece na raiz apenas como *seed* inicial; todas as alterações ao vivo são gravadas em `./data/` (ignorado no `.gitignore`) e servidas dinamicamente em `/tv90_lista_completa.js` assim que a página da TV é atualizada.
 
 ## Sobre o conteúdo e os direitos autorais
 

@@ -13,14 +13,19 @@ const state = {
     horarios: [],
     flags: [],
     programas: [],
+    deadOnly: false,
   },
+  deadIds: new Set(),
   sort: { key: 'canal', dir: 'asc' },
   page: 1,
-  pageSize: 50,
+  pageSize: 100,
   editKeys: [],
   deleteKeys: [],
   probedEntries: [],
+  previewRevHandlers: null,
 };
+
+let customConfirmFn = null;
 
 const $ = (id) => document.getElementById(id);
 
@@ -68,6 +73,31 @@ function flagPillClass(f) {
   if (f === 'kids') return 'badge-kids';
   if (f === 'musica') return 'badge-mus';
   return 'ch-default';
+}
+
+function ytChannelUrl(channel, channelId) {
+  const cid = String(channelId || '').trim();
+  if (cid) return `https://www.youtube.com/channel/${encodeURIComponent(cid)}`;
+  const ch = String(channel || '').trim();
+  if (ch) return `https://www.youtube.com/results?search_query=${encodeURIComponent(ch)}`;
+  return '';
+}
+
+function parseDurationInput(str) {
+  const s = String(str || '').trim();
+  if (!s) return { duration: 0, duration_string: '' };
+  if (/^\d+$/.test(s)) {
+    const sec = Number(s) || 0;
+    const m = Math.floor(sec / 60);
+    const r = sec % 60;
+    return { duration: sec, duration_string: sec ? `${m}:${String(r).padStart(2, '0')}` : '' };
+  }
+  const parts = s.split(':').map(n => Number(n));
+  if (parts.some(n => Number.isNaN(n) || n < 0)) return { duration: 0, duration_string: '' };
+  let sec = 0;
+  if (parts.length === 2) sec = parts[0] * 60 + parts[1];
+  else if (parts.length === 3) sec = parts[0] * 3600 + parts[1] * 60 + parts[2];
+  return { duration: sec, duration_string: sec ? s : '' };
 }
 
 // Custom compact autocomplete anchored directly below the active input
@@ -151,6 +181,7 @@ async function fetchCatalog() {
   state.items = j.items || [];
   state.channels = j.channels || [];
   $('statsText').textContent = `${j.total || 0} vídeos · ${(j.channels || []).length} emissoras`;
+  if ($('tabBadgeGrade')) $('tabBadgeGrade').textContent = j.total || 0;
   populateChannelSelects();
   updateProgramasList();
   applyFiltersAndSort();
@@ -204,6 +235,7 @@ function applyFiltersAndSort() {
     if (horarios.length && !horarios.some((h) => (it.horarios || []).includes(h))) return false;
     if (flags.length && !flags.some((fl) => flagMatches(it, fl))) return false;
     if (programas.length && !programas.includes(String(it.show_name || '').trim())) return false;
+    if (state.filters.deadOnly && !state.deadIds.has(it.id)) return false;
     return true;
   });
 
@@ -250,7 +282,7 @@ function renderPills() {
 
   wrap.innerHTML = pills.join('');
   wrap.hidden = pills.length === 0;
-  $('btnClearFilters').hidden = pills.length === 0 && !state.filters.search.trim();
+  $('btnClearFilters').hidden = pills.length === 0 && !state.filters.search.trim() && !state.filters.deadOnly;
 }
 
 function renderSortHeaders() {
@@ -295,10 +327,15 @@ function renderTable() {
     const hrs = (it.horarios || []).map(h => `<span class="badge ${horarioClass(h)}">${esc(h)}</span>`).join('');
     const flags = (it.kids ? '<span class="badge badge-kids">KIDS</span>' : '')
                 + (it.musica ? '<span class="badge badge-mus">MÚSICA</span>' : '');
+    const offBadge = state.deadIds.has(it.id) ? ' <span class="badge badge-dup">OFFLINE</span>' : '';
+    const chUrl = ytChannelUrl(it.channel, it.channel_id);
+    const chHtml = it.channel
+      ? `<a class="yt-chan-link" href="${esc(chUrl)}" target="_blank" rel="noopener noreferrer" title="Abrir canal no YouTube">${esc(it.channel)}</a>`
+      : '—';
     return `<tr class="${chk ? 'selected' : ''}" data-key="${esc(it.key)}">
       <td class="col-check"><input type="checkbox" class="row-chk" ${chk ? 'checked' : ''}></td>
       <td class="title-cell">
-        <div>${esc(it.title || it.id)}</div>
+        <div><button type="button" class="title-link act-play" title="Assistir preview">${esc(it.title || it.id)}</button>${offBadge}</div>
         <div class="title-sub">${esc(it.id)}</div>
       </td>
       <td>${esc(it.show_name || '—')}</td>
@@ -306,7 +343,7 @@ function renderTable() {
       <td><span class="badge ${diaClass(it.dia)}">${esc(it.dia)}</span></td>
       <td>${hrs}</td>
       <td>${esc(it.duration_string || '—')}</td>
-      <td>${esc(it.channel || '—')}</td>
+      <td>${chHtml}</td>
       <td>${flags || '—'}</td>
       <td class="col-actions">
         <button type="button" class="btn-icon act-play" title="Assistir preview">▶</button>
@@ -331,7 +368,10 @@ function renderTable() {
 
 function renderBulkBar() {
   const n = state.selected.size;
-  $('bulkBar').hidden = n === 0;
+  const bar = $('bulkBar');
+  const onGrade = $('tabGrade') ? !$('tabGrade').hidden : true;
+  bar.dataset.empty = n === 0 ? '1' : '0';
+  bar.hidden = n === 0 || !onGrade;
   $('bulkCount').textContent = `${n} selecionado${n === 1 ? '' : 's'}`;
 }
 
@@ -339,14 +379,43 @@ function openModal(id) { $(id).hidden = false; }
 function closeModal(id) {
   hideAc();
   $(id).hidden = true;
-  if (id === 'previewModal') $('previewIframe').src = '';
+  if (id === 'previewModal') {
+    $('previewIframe').src = '';
+    state.previewRevHandlers = null;
+  }
 }
 
-function openPreview(item) {
+function openPreview(item, opts = null) {
   $('previewTitle').textContent = item.title || item.id;
-  $('previewMeta').textContent = `${item.canal} · ${item.channel || 'YouTube'} · ID: ${item.id}`;
-  $('previewIframe').src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(item.id)}?autoplay=1`;
+  $('previewMeta').textContent = `${item.canal || 'Revisão'} · ${item.channel || 'YouTube'} · ID: ${item.id}`;
+  $('previewIframe').src = `https://www.youtube.com/embed/${encodeURIComponent(item.id)}?autoplay=1`;
   $('previewYtLink').href = `https://www.youtube.com/watch?v=${encodeURIComponent(item.id)}`;
+
+  const revPanel = $('previewRevPanel');
+  const revActions = $('previewRevActions');
+  if (opts && opts.reviewMode === 'pending') {
+    const d = opts.initialData || item;
+    const chOpts = state.channels.map(c => `<option value="${esc(c.canal)}">${esc(c.canal)}</option>`).join('');
+    $('prevRevCanal').innerHTML = chOpts;
+    $('prevRevCanal').value = d.canal || 'SBT';
+    $('prevRevDia').value = d.dia || 'TODOS';
+    $('prevRevShow').value = d.show_name || '';
+    attachAutocomplete($('prevRevShow'), () => state.programas, (val) => { $('prevRevShow').value = val; });
+    const hrs = new Set(d.horarios || ['MANHA', 'TARDE', 'NOITE']);
+    $('prevRevHorarios').querySelectorAll('input').forEach(inp => { inp.checked = hrs.has(inp.value); });
+    $('prevRevKids').checked = !!d.kids;
+    $('prevRevMusica').checked = !!d.musica;
+    revPanel.hidden = false;
+    revActions.hidden = false;
+    $('btnPrevClose').className = 'btn btn-sec';
+    state.previewRevHandlers = opts;
+  } else {
+    revPanel.hidden = true;
+    revActions.hidden = true;
+    $('btnPrevClose').className = 'btn btn-pri';
+    state.previewRevHandlers = null;
+  }
+
   openModal('previewModal');
 }
 
@@ -416,6 +485,7 @@ function openEditModal(keys) {
 }
 
 function openDeleteModal(keys) {
+  customConfirmFn = null;
   state.deleteKeys = keys;
   if (keys.length === 1) {
     const item = state.items.find(x => x.key === keys[0]);
@@ -461,12 +531,20 @@ function renderImportReviewTable(entries, errors) {
   $('impTableBody').innerHTML = entries.map((e, idx) => {
     const isDup = e.existingChannels && e.existingChannels.length > 0;
     const dupBadge = isDup ? `<span class="badge badge-dup">Já em: ${esc(e.existingChannels.join(', '))}</span>` : '';
+    const manualBadge = e.manualFallback ? '<span class="badge badge-warn" title="yt-dlp falhou; preenchido via fallback/manual">Manual</span>' : '';
+    const titleCell = e.manualFallback
+      ? `<input type="text" class="imp-row-title" value="${esc(e.title)}" placeholder="Título do vídeo">
+         <div class="title-sub imp-manual-sub">
+           <span>${esc(e.id)}</span>
+           <input type="text" class="imp-row-dur" value="${esc(e.duration_string || '')}" placeholder="mm:ss" title="Duração (mm:ss)">
+           <input type="text" class="imp-row-channel" value="${esc(e.channel || '')}" placeholder="Canal YT">
+           ${dupBadge} ${manualBadge}
+         </div>`
+      : `<div><strong>${esc(e.title)}</strong> ${manualBadge}</div>
+         <div class="title-sub">${esc(e.id)} · ${esc(e.duration_string || '—')} · ${esc(e.channel || 'YouTube')} ${dupBadge}</div>`;
     return `<tr data-idx="${idx}">
       <td class="col-check"><input type="checkbox" class="imp-row-chk" ${isDup ? '' : 'checked'}></td>
-      <td>
-        <div><strong>${esc(e.title)}</strong></div>
-        <div class="title-sub">${esc(e.id)} · ${esc(e.duration_string || '—')} · ${esc(e.channel || 'YouTube')} ${dupBadge}</div>
-      </td>
+      <td>${titleCell}</td>
       <td><select class="imp-row-canal">${chOpts}</select></td>
       <td><select class="imp-row-dia">${diaOpts}</select></td>
       <td><input type="text" class="imp-row-show" autocomplete="off" value="${esc(defShow)}" placeholder="Programa"></td>
@@ -547,48 +625,397 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!expMenu.hidden) { expMenu.hidden = true; expBtn.setAttribute('aria-expanded', 'false'); }
   });
 
-  // Importar arquivo JSON/TSV
-  $('btnOpenFileImport').addEventListener('click', () => {
+  // Importar arquivo (Grade JSON/TSV, Fontes JSON, Backup Completo JSON) com pré-análise e checklist
+  function videoDupKeyClient(id, canal, dia, horarios) {
+    const hrs = Array.isArray(horarios) && horarios.length
+      ? [...new Set(horarios.map(h => String(h).trim().toUpperCase()).filter(Boolean))].sort().join(',')
+      : 'MANHA,NOITE,TARDE';
+    return `${String(id || '').trim()}|${String(canal || 'SBT').trim().toUpperCase()}|${String(dia || 'TODOS').trim().toUpperCase()}|${hrs}`;
+  }
+
+  function parseTsvToChannels(content) {
+    const lines = content.split(/\r?\n/).filter(l => l.trim().length > 0);
+    if (lines.length < 2) throw new Error('TSV sem linhas de dados');
+    const header = lines[0].split('\t').map(h => h.trim());
+    const idxOf = (name) => header.indexOf(name);
+    if (idxOf('id') < 0) throw new Error('Coluna "id" não encontrada no TSV');
+    const chMap = new Map();
+    const legacy = { 'TV Globo': 'GLOBO', 'TV Cultura': 'CULTURA', 'TV Record': 'RECORD', 'TV Manchete': 'MANCHETE', 'TV Bandeirantes': 'BAND' };
+    for (let i = 1; i < lines.length; i++) {
+      const cols = lines[i].split('\t');
+      const get = (colName) => { const idx = idxOf(colName); return idx >= 0 && idx < cols.length ? cols[idx].trim() : ''; };
+      const vid = get('id');
+      if (!vid) continue;
+      const chParts = (get('tv90_channel') || 'SBT').split('|');
+      const rawName = chParts[0].trim();
+      const canal = legacy[rawName] || rawName || 'SBT';
+      const numRaw = chParts.length > 1 ? chParts[1].trim() : get('tv90_channel_number');
+      const numero = numRaw !== '' && !isNaN(Number(numRaw)) ? Number(numRaw) : null;
+      let hrs = ['MANHA', 'TARDE', 'NOITE'];
+      const hrsRaw = get('horarios');
+      if (hrsRaw) { try { const arr = JSON.parse(hrsRaw); if (Array.isArray(arr) && arr.length) hrs = arr.map(String); } catch (e) {} }
+      const dur = Number(get('duration')) || 0;
+      const vObj = {
+        id: vid, title: get('title') || vid, duration: dur,
+        duration_string: get('duration_string'),
+        upload_date: get('upload_date'), upload_date_iso: get('upload_date_iso'),
+        channel: get('channel'), channel_id: get('channel_id'),
+        url: get('url') || `https://www.youtube.com/watch?v=${vid}`,
+        dia: get('dia') || 'TODOS', horarios: hrs,
+        kids: get('kids').toLowerCase() === 'true',
+        musica: get('musica').toLowerCase() === 'true',
+        playlist: get('playlist') || 'no', show_name: get('show_name'),
+        tv90_channel: canal, tv90_channel_number: numero
+      };
+      if (!chMap.has(canal)) chMap.set(canal, { canal, numero, videos: [] });
+      chMap.get(canal).videos.push(vObj);
+    }
+    return [...chMap.values()];
+  }
+
+  let impAnalysis = null;
+
+  function renderImpChecklist() {
+    if (!impAnalysis) return;
+    const q = ($('impChecklistSearch').value || '').trim().toLowerCase();
+    const selCh = impAnalysis.selectedEmissoras;
+    const visible = impAnalysis.entries.filter((e) => {
+      if (e.block === 'lista' && !selCh.has(e.canal)) return false;
+      if (q) {
+        const hay = `${e.label} ${e.sub} ${e.canal || ''} ${e.blockLabel}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+    const maxShow = 250;
+    const slice = visible.slice(0, maxShow);
+    const body = $('impChecklistBody');
+    body.innerHTML = slice.map((e) => `
+      <tr data-uid="${esc(e.uid)}">
+        <td class="col-check"><input type="checkbox" class="imp-cl-chk" ${e.checked ? 'checked' : ''}></td>
+        <td>
+          <div>${esc(e.label)}</div>
+          <div class="title-sub">${esc(e.sub)}</div>
+        </td>
+        <td>${esc(e.blockLabel)}</td>
+        <td><span class="badge ${e.isDup ? 'badge-dup' : 'badge-kids'}">${e.isDup ? 'Duplicado' : 'Novo'}</span></td>
+      </tr>
+    `).join('') + (visible.length > maxShow
+      ? `<tr><td colspan="4" class="empty-cell">Mostrando primeiros ${maxShow} de ${visible.length} itens (use a busca acima para filtrar)</td></tr>`
+      : (!visible.length ? '<tr><td colspan="4" class="empty-cell">Nenhum item com esses filtros</td></tr>' : ''));
+
+    const activeCount = impAnalysis.entries.filter(e => (e.block !== 'lista' || selCh.has(e.canal)) && e.checked).length;
+    const totalAvail = impAnalysis.entries.filter(e => e.block !== 'lista' || selCh.has(e.canal)).length;
+    $('btnToggleImpItems').textContent = `${impAnalysis.showChecklist ? '▾' : '▸'} Ver / escolher itens manualmente (${activeCount} de ${totalAvail})`;
+  }
+
+  function resetFileImportUI() {
+    impAnalysis = null;
     $('importFileInput').value = '';
     $('fileImportStatus').hidden = true;
+    $('fileDetectInfo').hidden = true;
+    $('backupPartsBox').hidden = true;
+    $('globalImportModeRow').hidden = true;
+    $('impEmissorasBox').hidden = true;
+    $('impChecklistToggleRow').hidden = true;
+    $('impChecklistBox').hidden = true;
+    $('impChecklistSearch').value = '';
+    $('btnCancelFileImport').textContent = 'Cancelar';
+    $('btnConfirmFileImport').disabled = false;
+  }
+
+  $('btnOpenFileImport').addEventListener('click', () => {
+    resetFileImportUI();
     openModal('fileImportModal');
+  });
+
+  $('importFileInput').addEventListener('change', async () => {
+    const file = $('importFileInput').files[0];
+    const det = $('fileDetectInfo');
+    const partsBox = $('backupPartsBox');
+    const modeRow = $('globalImportModeRow');
+    const emBox = $('impEmissorasBox');
+    const togRow = $('impChecklistToggleRow');
+    const clBox = $('impChecklistBox');
+    $('fileImportStatus').hidden = true;
+    $('btnCancelFileImport').textContent = 'Cancelar';
+    det.hidden = true; partsBox.hidden = true; modeRow.hidden = true; emBox.hidden = true; togRow.hidden = true; clBox.hidden = true;
+    impAnalysis = null;
+    if (!file) return;
+
+    try {
+      const txt = await file.text();
+      let parsed = null;
+      let kind = '';
+      if (file.name.toLowerCase().endsWith('.tsv')) {
+        parsed = { channels: parseTsvToChannels(txt) };
+        kind = 'tsv';
+      } else {
+        const j = JSON.parse(txt);
+        if (j && j.type === 'tv90-backup') { parsed = j; kind = 'backup'; }
+        else if (j && Array.isArray(j.sources)) { parsed = j; kind = 'fontes'; }
+        else if (j && Array.isArray(j.channels)) { parsed = j; kind = 'lista'; }
+        else throw new Error('Formato JSON não reconhecido');
+      }
+
+      const existingListaKeys = new Set(state.items.map(it => videoDupKeyClient(it.id, it.canal, it.dia, it.horarios)));
+      const snap = (window.TV90_FONTES && window.TV90_FONTES.getSnapshot) ? window.TV90_FONTES.getSnapshot() : { sources: [], pending: [], ignored: [] };
+      const existingFontesUrls = new Set((snap.sources || []).map(s => s.url));
+      const existingRevIds = new Set((snap.pending || []).map(x => x.id));
+      const existingIgIds = new Set((snap.ignored || []).map(x => x.id));
+
+      const entries = [];
+      const emStats = new Map();
+      let uidSeq = 0;
+
+      const addChannels = (channels) => {
+        for (const ch of (channels || [])) {
+          const canal = String(ch.canal || 'UNKNOWN');
+          if (!emStats.has(canal)) emStats.set(canal, { canal, numero: ch.numero ?? null, newCnt: 0, dupCnt: 0 });
+          const st = emStats.get(canal);
+          for (const v of (Array.isArray(ch.videos) ? ch.videos : [])) {
+            if (!v || !v.id) continue;
+            const k = videoDupKeyClient(v.id, canal, v.dia, v.horarios);
+            const isDup = existingListaKeys.has(k);
+            if (isDup) st.dupCnt++; else st.newCnt++;
+            entries.push({
+              uid: `u_${++uidSeq}`, block: 'lista', blockLabel: `Grade · ${canal}`, canal, numero: ch.numero ?? null,
+              label: v.title || v.id, sub: `${v.id} · ${v.dia || 'TODOS'} · ${(v.horarios || []).join(',')}`,
+              isDup, checked: !isDup, raw: v
+            });
+          }
+        }
+      };
+
+      const addFontes = (fontesObj) => {
+        const list = Array.isArray(fontesObj) ? fontesObj : (Array.isArray(fontesObj && fontesObj.sources) ? fontesObj.sources : []);
+        let newCnt = 0, dupCnt = 0;
+        for (const s of list) {
+          if (!s || !s.url) continue;
+          const isDup = existingFontesUrls.has(s.url);
+          if (isDup) dupCnt++; else newCnt++;
+          entries.push({
+            uid: `u_${++uidSeq}`, block: 'fontes', blockLabel: 'Fontes', canal: '',
+            label: s.name || s.url, sub: s.url, isDup, checked: !isDup, raw: s
+          });
+        }
+        return { newCnt, dupCnt };
+      };
+
+      const addQueue = (items, block, blockLabel, existingSet) => {
+        let newCnt = 0, dupCnt = 0;
+        for (const it of (items || [])) {
+          if (!it || !it.id) continue;
+          const isDup = existingSet.has(it.id);
+          if (isDup) dupCnt++; else newCnt++;
+          entries.push({
+            uid: `u_${++uidSeq}`, block, blockLabel, canal: '',
+            label: it.title || it.id, sub: `${it.id} · ${it.sourceName || ''}`,
+            isDup, checked: !isDup, raw: it
+          });
+        }
+        return { newCnt, dupCnt };
+      };
+
+      let listaNew = 0, listaDup = 0;
+      let fontesCounts = { newCnt: 0, dupCnt: 0 };
+      let revCounts = { newCnt: 0, dupCnt: 0 };
+      let igCounts = { newCnt: 0, dupCnt: 0 };
+
+      if (kind === 'lista' || kind === 'tsv') {
+        addChannels(parsed.channels);
+        for (const s of emStats.values()) { listaNew += s.newCnt; listaDup += s.dupCnt; }
+        det.className = 'imp-diag-summary';
+        det.hidden = false;
+        det.innerHTML = `<strong>Grade (${kind.toUpperCase()})</strong>: <span style="color:var(--green)">${listaNew} novos</span> · ${listaDup} duplicados já na grade`;
+        modeRow.hidden = false;
+      } else if (kind === 'fontes') {
+        fontesCounts = addFontes(parsed);
+        det.className = 'imp-diag-summary';
+        det.hidden = false;
+        det.innerHTML = `<strong>Lista de Fontes</strong>: <span style="color:var(--green)">${fontesCounts.newCnt} novas</span> · ${fontesCounts.dupCnt} já cadastradas`;
+        modeRow.hidden = false;
+      } else if (kind === 'backup') {
+        if (parsed.lista && Array.isArray(parsed.lista.channels)) addChannels(parsed.lista.channels);
+        for (const s of emStats.values()) { listaNew += s.newCnt; listaDup += s.dupCnt; }
+        fontesCounts = addFontes(parsed.fontes);
+        revCounts = addQueue(parsed.review && parsed.review.items, 'review', 'Revisão', existingRevIds);
+        igCounts = addQueue(parsed.ignored && parsed.ignored.items, 'ignored', 'Ignorados', existingIgIds);
+
+        $('impPartListaLbl').textContent = `Grade (${listaNew} novos · ${listaDup} dup)`;
+        $('impPartFontesLbl').textContent = `Fontes (${fontesCounts.newCnt} novas · ${fontesCounts.dupCnt} dup)`;
+        $('impPartReviewLbl').textContent = `Revisão (${revCounts.newCnt} novos · ${revCounts.dupCnt} dup)`;
+        $('impPartIgnoredLbl').textContent = `Ignorados (${igCounts.newCnt} novos · ${igCounts.dupCnt} dup)`;
+        det.className = 'imp-diag-summary';
+        det.hidden = false;
+        det.innerHTML = `<strong>Backup Completo</strong> detectado · Total de <span style="color:var(--green)">${listaNew + fontesCounts.newCnt + revCounts.newCnt + igCounts.newCnt} itens novos</span>`;
+        partsBox.hidden = false;
+      }
+
+      if (emStats.size > 0) {
+        $('impEmissoraChips').innerHTML = [...emStats.values()].map(s => `
+          <label class="imp-emissora-chip">
+            <input type="checkbox" class="imp-em-chk" value="${esc(s.canal)}" checked>
+            <span>${esc(s.canal)} (${s.newCnt} novos / ${s.newCnt + s.dupCnt})</span>
+          </label>
+        `).join('');
+        emBox.hidden = false;
+      }
+
+      impAnalysis = {
+        kind,
+        parsed,
+        entries,
+        selectedEmissoras: new Set(emStats.keys()),
+        showChecklist: false
+      };
+      if (entries.length > 0) {
+        togRow.hidden = false;
+        renderImpChecklist();
+      }
+    } catch (e) {
+      det.className = 'import-status err';
+      det.hidden = false;
+      det.textContent = e.message || 'Não foi possível ler o arquivo.';
+    }
+  });
+
+  $('impEmissoraChips').addEventListener('change', (e) => {
+    if (!impAnalysis || !e.target.classList.contains('imp-em-chk')) return;
+    if (e.target.checked) impAnalysis.selectedEmissoras.add(e.target.value);
+    else impAnalysis.selectedEmissoras.delete(e.target.value);
+    renderImpChecklist();
+  });
+
+  $('btnToggleImpItems').addEventListener('click', () => {
+    if (!impAnalysis) return;
+    impAnalysis.showChecklist = !impAnalysis.showChecklist;
+    $('impChecklistBox').hidden = !impAnalysis.showChecklist;
+    renderImpChecklist();
+  });
+
+  $('impChecklistSearch').addEventListener('input', renderImpChecklist);
+
+  $('impChecklistBody').addEventListener('change', (e) => {
+    if (!impAnalysis || !e.target.classList.contains('imp-cl-chk')) return;
+    const uid = e.target.closest('tr[data-uid]')?.dataset.uid;
+    const found = impAnalysis.entries.find(x => x.uid === uid);
+    if (found) found.checked = e.target.checked;
+    renderImpChecklist();
+  });
+
+  const markChecklist = (fn) => {
+    if (!impAnalysis) return;
+    for (const e of impAnalysis.entries) e.checked = fn(e);
+    renderImpChecklist();
+  };
+  $('btnImpMarkNew').addEventListener('click', () => markChecklist(e => !e.isDup));
+  $('btnImpMarkAll').addEventListener('click', () => markChecklist(() => true));
+  $('btnImpMarkNone').addEventListener('click', () => markChecklist(() => false));
+
+  document.querySelectorAll('input[name="importMode"]').forEach((r) => {
+    r.addEventListener('change', () => {
+      if (!impAnalysis) return;
+      const m = r.value;
+      if (m === 'merge') markChecklist(e => !e.isDup);
+      else markChecklist(() => true);
+    });
   });
 
   $('fileImportForm').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const file = $('importFileInput').files[0];
     const st = $('fileImportStatus');
-    if (!file) {
+    if (!impAnalysis) {
       st.className = 'import-status err';
       st.hidden = false;
-      st.textContent = 'Selecione um arquivo .json ou .tsv primeiro.';
+      st.textContent = 'Selecione um arquivo .json ou .tsv válido primeiro.';
       return;
     }
-    const fmt = file.name.toLowerCase().endsWith('.tsv') ? 'tsv' : 'json';
+    const { kind, parsed, entries, selectedEmissoras } = impAnalysis;
     const mode = document.querySelector('input[name="importMode"]:checked').value;
+    const isBackup = kind === 'backup';
+    const parts = isBackup ? {
+      lista: $('impPartLista').checked,
+      fontes: $('impPartFontes').checked,
+      review: $('impPartReview').checked,
+      ignored: $('impPartIgnored').checked
+    } : undefined;
+    const partModes = isBackup ? {
+      lista: $('impModeLista').value,
+      fontes: $('impModeFontes').value,
+      review: $('impModeReview').value,
+      ignored: $('impModeIgnored').value
+    } : undefined;
+    if (isBackup && !parts.lista && !parts.fontes && !parts.review && !parts.ignored) {
+      st.className = 'import-status err';
+      st.hidden = false;
+      st.textContent = 'Marque pelo menos um bloco para importar.';
+      return;
+    }
+
+    const buildFilteredChannels = () => {
+      const chMap = new Map();
+      for (const e of entries) {
+        if (e.block !== 'lista' || !e.checked || !selectedEmissoras.has(e.canal)) continue;
+        if (!chMap.has(e.canal)) chMap.set(e.canal, { canal: e.canal, numero: e.numero, videos: [] });
+        chMap.get(e.canal).videos.push(e.raw);
+      }
+      return [...chMap.values()];
+    };
+
+    let payloadObj = null;
+    if (kind === 'lista' || kind === 'tsv') {
+      payloadObj = { channels: buildFilteredChannels() };
+    } else if (kind === 'fontes') {
+      const base = Array.isArray(parsed) ? {} : { ...parsed };
+      base.sources = entries.filter(e => e.block === 'fontes' && e.checked).map(e => e.raw);
+      payloadObj = base;
+    } else if (kind === 'backup') {
+      payloadObj = {
+        type: 'tv90-backup',
+        version: 1,
+        lista: parts.lista ? { ...(parsed.lista || {}), channels: buildFilteredChannels() } : undefined,
+        fontes: parts.fontes ? { ...(parsed.fontes || {}), sources: entries.filter(e => e.block === 'fontes' && e.checked).map(e => e.raw) } : undefined,
+        review: parts.review ? { items: entries.filter(e => e.block === 'review' && e.checked).map(e => e.raw) } : undefined,
+        ignored: parts.ignored ? { items: entries.filter(e => e.block === 'ignored' && e.checked).map(e => e.raw) } : undefined
+      };
+    }
+
     const btn = $('btnConfirmFileImport');
     btn.disabled = true;
     btn.textContent = 'Importando...';
     st.className = 'import-status';
     st.hidden = false;
-    st.textContent = 'Lendo e processando arquivo...';
+    st.textContent = 'Processando itens selecionados...';
     try {
-      const content = await file.text();
       const r = await fetch('/api/lista/import-file', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ format: fmt, mode, content })
+        body: JSON.stringify({ format: 'json', mode, content: JSON.stringify(payloadObj), parts, partModes })
       });
       const j = await r.json();
       if (!r.ok || !j.ok) throw new Error(j.erro || 'Erro ao importar');
-      closeModal('fileImportModal');
+
+      const msgs = [];
+      const sum = j.summary || j;
+      const l = sum.lista || (j.detected === 'lista' ? j : null);
+      if (l) msgs.push(`Grade: +${l.added || 0} novos${l.updated ? `, ${l.updated} atualizados` : ''}, ${l.skipped || 0} ignorados`);
+      const f = sum.fontes || (j.detected === 'fontes' ? sum : null);
+      if (f) msgs.push(`Fontes: +${f.added || 0} novas${f.updated ? `, ${f.updated} atualizadas` : ''}`);
+      if (sum.reviewAdded !== undefined && isBackup && parts.review) msgs.push(`Revisão: +${sum.reviewAdded}`);
+      if (sum.ignoredAdded !== undefined && isBackup && parts.ignored) msgs.push(`Ignorados: +${sum.ignoredAdded}`);
+      st.className = 'import-status';
+      st.textContent = 'Concluído! ' + (msgs.join(' · ') || 'Base atualizada');
+      $('btnCancelFileImport').textContent = 'Fechar';
+
       await fetchCatalog();
+      if (window.TV90_FONTES && window.TV90_FONTES.refreshAll) await window.TV90_FONTES.refreshAll();
     } catch (err) {
       st.className = 'import-status err';
       st.textContent = 'Falha ao importar: ' + err.message;
     } finally {
       btn.disabled = false;
-      btn.textContent = 'Importar arquivo';
+      btn.textContent = 'Importar selecionados';
     }
   });
 
@@ -675,8 +1102,16 @@ document.addEventListener('DOMContentLoaded', () => {
       const base = state.probedEntries[Number(tr.dataset.idx)];
       if (!base) return;
       const hrs = [...tr.querySelectorAll('.imp-row-hr:checked')].map(i => i.value);
+      const titleEl = tr.querySelector('.imp-row-title');
+      const durEl = tr.querySelector('.imp-row-dur');
+      const chEl = tr.querySelector('.imp-row-channel');
+      const parsedDur = durEl ? parseDurationInput(durEl.value) : null;
       items.push({
         ...base,
+        title: titleEl ? (titleEl.value.trim() || base.title) : base.title,
+        channel: chEl ? chEl.value.trim() : base.channel,
+        duration: parsedDur ? parsedDur.duration : base.duration,
+        duration_string: parsedDur ? parsedDur.duration_string : base.duration_string,
         canal: tr.querySelector('.imp-row-canal').value,
         dia: tr.querySelector('.imp-row-dia').value,
         show_name: tr.querySelector('.imp-row-show').value.trim(),
@@ -747,15 +1182,66 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   $('btnClearFilters').addEventListener('click', () => {
-    state.filters = { search: '', canais: [], dias: [], horarios: [], flags: [], programas: [] };
+    state.filters = { search: '', canais: [], dias: [], horarios: [], flags: [], programas: [], deadOnly: false };
     $('searchInput').value = '';
     $('addProgramaFilter').value = '';
+    if ($('btnDeadOnly')) $('btnDeadOnly').classList.remove('active');
+    state.page = 1;
+    applyFiltersAndSort();
+  });
+
+  // Checar links mortos
+  let deadPollTimer = null;
+  function renderDeadStatus(st) {
+    state.deadIds = new Set(st.deadIds || []);
+    const btnOnly = $('btnDeadOnly');
+    if (state.deadIds.size > 0) {
+      btnOnly.hidden = false;
+      btnOnly.textContent = `Indisponíveis (${state.deadIds.size})`;
+    } else {
+      btnOnly.hidden = true;
+      state.filters.deadOnly = false;
+      btnOnly.classList.remove('active');
+    }
+    const banner = $('deadCheckBanner');
+    if (st.running) {
+      banner.hidden = false;
+      banner.textContent = `Verificando links no YouTube: ${st.checked} / ${st.total} · ${st.deadCount} indisponível(is) até agora...`;
+      $('btnDeadCheck').disabled = true;
+    } else {
+      $('btnDeadCheck').disabled = false;
+      if (st.checkedAt) {
+        banner.hidden = false;
+        banner.textContent = `Última checagem: ${st.deadIds.length} link(s) indisponível(is) de ${st.total || state.items.length}. Nenhum vídeo foi apagado automaticamente.`;
+      } else {
+        banner.hidden = true;
+      }
+    }
+    applyFiltersAndSort();
+  }
+  async function pollDeadCheck() {
+    try {
+      const r = await fetch('/api/lista/dead-check', { cache: 'no-store' });
+      const st = await r.json();
+      renderDeadStatus(st);
+      if (!st.running && deadPollTimer) { clearInterval(deadPollTimer); deadPollTimer = null; }
+    } catch (e) {}
+  }
+  pollDeadCheck();
+  $('btnDeadCheck').addEventListener('click', async () => {
+    await fetch('/api/lista/dead-check', { method: 'POST' });
+    await pollDeadCheck();
+    if (!deadPollTimer) deadPollTimer = setInterval(pollDeadCheck, 1500);
+  });
+  $('btnDeadOnly').addEventListener('click', () => {
+    state.filters.deadOnly = !state.filters.deadOnly;
+    $('btnDeadOnly').classList.toggle('active', state.filters.deadOnly);
     state.page = 1;
     applyFiltersAndSort();
   });
 
   // Sort
-  document.querySelectorAll('thead th.sortable').forEach((th) => {
+  document.querySelectorAll('#videosTable thead th.sortable').forEach((th) => {
     th.addEventListener('click', () => {
       const k = th.dataset.sort;
       if (state.sort.key === k) state.sort.dir = state.sort.dir === 'asc' ? 'desc' : 'asc';
@@ -864,26 +1350,66 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 
-  // Confirmar exclusão
+  // Confirmar exclusão (Grade ou customizado das abas Fontes/Revisão)
   $('btnConfirmDelete').addEventListener('click', async () => {
     const btn = $('btnConfirmDelete');
     btn.disabled = true;
     try {
-      const r = await fetch('/api/lista/bulk', {
-        method: 'DELETE',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ keys: state.deleteKeys })
-      });
-      const j = await r.json();
-      if (!r.ok || !j.ok) throw new Error(j.erro || 'Erro ao excluir');
-      state.deleteKeys.forEach(k => state.selected.delete(k));
-      closeModal('deleteModal');
-      await fetchCatalog();
+      if (typeof customConfirmFn === 'function') {
+        const fn = customConfirmFn;
+        customConfirmFn = null;
+        await fn();
+        closeModal('deleteModal');
+      } else {
+        const r = await fetch('/api/lista/bulk', {
+          method: 'DELETE',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ keys: state.deleteKeys })
+        });
+        const j = await r.json();
+        if (!r.ok || !j.ok) throw new Error(j.erro || 'Erro ao excluir');
+        state.deleteKeys.forEach(k => state.selected.delete(k));
+        closeModal('deleteModal');
+        await fetchCatalog();
+        await pollDeadCheck();
+      }
     } catch (err) {
       alert('Erro ao excluir: ' + err.message);
     } finally {
       btn.disabled = false;
     }
+  });
+
+  // Ações rápidas da Revisão dentro do Modal Preview
+  function readPreviewRevPayload(baseItem) {
+    const hrs = [...$('prevRevHorarios').querySelectorAll('input:checked')].map(i => i.value);
+    return {
+      ...baseItem,
+      canal: $('prevRevCanal').value,
+      dia: $('prevRevDia').value,
+      show_name: $('prevRevShow').value.trim(),
+      horarios: hrs.length ? hrs : ['MANHA', 'TARDE', 'NOITE'],
+      kids: $('prevRevKids').checked,
+      musica: $('prevRevMusica').checked,
+    };
+  }
+  $('btnPrevRevApprove').addEventListener('click', async () => {
+    const h = state.previewRevHandlers;
+    if (!h || !h.onApprove) return;
+    await h.onApprove(readPreviewRevPayload(h.initialData || {}));
+    closeModal('previewModal');
+  });
+  $('btnPrevRevIgnore').addEventListener('click', async () => {
+    const h = state.previewRevHandlers;
+    if (!h || !h.onIgnore) return;
+    await h.onIgnore();
+    closeModal('previewModal');
+  });
+  $('btnPrevRevDel').addEventListener('click', async () => {
+    const h = state.previewRevHandlers;
+    if (!h || !h.onDelete) return;
+    closeModal('previewModal');
+    await h.onDelete();
   });
 
   // Fechar modais e dropdown
@@ -896,9 +1422,30 @@ document.addEventListener('DOMContentLoaded', () => {
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       if (!expMenu.hidden) { expMenu.hidden = true; expBtn.setAttribute('aria-expanded', 'false'); }
-      ['fileImportModal', 'importModal', 'previewModal', 'editModal', 'deleteModal'].forEach(id => {
+      ['sourceModal', 'globalRulesModal', 'syncLogModal', 'fileImportModal', 'importModal', 'previewModal', 'editModal', 'deleteModal'].forEach(id => {
         if (!$(id).hidden) closeModal(id);
       });
     }
   });
 });
+
+window.TV90_MGR = {
+  esc,
+  canalClass,
+  horarioClass,
+  diaClass,
+  ytChannelUrl,
+  openPreview,
+  openModal,
+  closeModal,
+  renderBulkBar,
+  attachAutocomplete,
+  getProgramas: () => state.programas,
+  getChannels: () => state.channels,
+  refreshCatalog: fetchCatalog,
+  confirmDelete(message, onConfirm) {
+    $('deleteMessage').textContent = message;
+    customConfirmFn = onConfirm;
+    openModal('deleteModal');
+  }
+};
