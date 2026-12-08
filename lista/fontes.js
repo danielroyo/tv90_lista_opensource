@@ -5,7 +5,9 @@
   const fState = {
     activeTab: 'grade',
     sources: [],
-    autoSync: { enabled: false, intervalHours: 24, lastRun: null },
+    autoSync: { enabled: false, days: [0, 1, 2, 3, 4, 5, 6], time: '03:00', lastRun: null },
+    globalRules: [],
+    lastSyncLog: null,
     syncStatus: { running: false },
     editingSourceId: null,
     revMode: 'pending',
@@ -14,7 +16,11 @@
     revFiltered: [],
     revSelected: new Set(),
     revPage: 1,
-    revPageSize: 50,
+    revPageSize: 100,
+    revSort: { key: '', dir: 'asc' },
+    fontesPage: 1,
+    fontesPageSize: 100,
+    fontesSort: { key: '', dir: 'asc' },
     syncPoll: null,
   };
 
@@ -26,8 +32,8 @@
     $('tabGrade').hidden = tab !== 'grade';
     $('tabFontes').hidden = tab !== 'fontes';
     $('tabRevisao').hidden = tab !== 'revisao';
-    $('bulkBar').hidden = tab !== 'grade' || $('bulkBar').dataset.empty === '1';
-    if (tab !== 'grade') $('bulkBar').hidden = true;
+    if (tab === 'grade' && mgr() && mgr().renderBulkBar) mgr().renderBulkBar();
+    else $('bulkBar').hidden = true;
     if (tab !== 'revisao') $('revBulkBar').hidden = true;
     else renderRevBulkBar();
     if (tab === 'fontes') loadFontes();
@@ -38,15 +44,25 @@
     const r = await fetch('/api/fontes', { cache: 'no-store' });
     const j = await r.json();
     fState.sources = j.sources || [];
-    fState.autoSync = j.autoSync || { enabled: false, intervalHours: 24, lastRun: null };
+    fState.autoSync = j.autoSync || { enabled: false, days: [0, 1, 2, 3, 4, 5, 6], time: '03:00', lastRun: null };
+    fState.globalRules = Array.isArray(j.globalRules) ? j.globalRules : [];
+    fState.lastSyncLog = j.lastSyncLog || null;
     fState.syncStatus = j.syncStatus || { running: false };
     $('tabBadgeFontes').textContent = fState.sources.length;
 
     $('chkAutoSync').checked = !!fState.autoSync.enabled;
-    $('selSyncInterval').value = String(fState.autoSync.intervalHours || 24);
+    const daysSet = new Set(Array.isArray(fState.autoSync.days) ? fState.autoSync.days : [0, 1, 2, 3, 4, 5, 6]);
+    $('syncDaysPills').querySelectorAll('.day-pill').forEach((btn) => {
+      btn.classList.toggle('active', daysSet.has(Number(btn.dataset.day)));
+    });
+    $('inpSyncTime').value = fState.autoSync.time || '03:00';
     $('lastSyncInfo').textContent = fState.autoSync.lastRun
       ? 'Último sync: ' + new Date(fState.autoSync.lastRun).toLocaleString('pt-BR')
       : 'Último sync: nunca';
+    $('btnViewSyncLog').hidden = !fState.lastSyncLog;
+    $('btnGlobalRules').textContent = fState.globalRules.length
+      ? `⚙ Regras Globais (${fState.globalRules.length})`
+      : '⚙ Regras Globais';
 
     renderSyncStatus();
     renderFontesTable();
@@ -72,40 +88,111 @@
       banner.textContent = `Sincronizando (${st.done}/${st.total}): ${st.currentSource || '...'} · +${st.added} novos até agora`;
     } else if (st.finishedAt) {
       banner.hidden = false;
-      banner.textContent = `Sync finalizado: +${st.added} novos enviados para Revisão · ${st.skipped} já conhecidos`
+      banner.textContent = `Sync finalizado: +${st.added} novos enviados para Revisão · ${st.skipped} conhecidos`
+        + (st.skippedDuration ? ` · ${st.skippedDuration} curtos filtrados` : '')
         + (st.errors && st.errors.length ? ` · ${st.errors.length} erro(s)` : '');
     } else {
       banner.hidden = true;
     }
   }
 
+  function fmtLimitLabel(n) {
+    const v = Number(n) || 0;
+    return v > 0 ? String(v) : 'Tudo';
+  }
+
+  function fmtDurRangeLabel(minSec, maxSec) {
+    const a = Number(minSec) || 0;
+    const b = Number(maxSec) || 0;
+    if (!a && !b) return '';
+    const fmt = (s) => (s % 60 === 0 ? `${s / 60}m` : `${s}s`);
+    if (a && b) return `${fmt(a)}–${fmt(b)}`;
+    return a ? `>= ${fmt(a)}` : `<= ${fmt(b)}`;
+  }
+
   function renderFontesTable() {
     const { esc, canalClass, horarioClass, diaClass } = mgr();
     const tbody = $('fontesBody');
-    if (!fState.sources.length) {
+    const list = [...fState.sources];
+    if (fState.fontesSort.key) {
+      const { key, dir } = fState.fontesSort;
+      const mult = dir === 'asc' ? 1 : -1;
+      list.sort((a, b) => {
+        if (key === 'limit') {
+          const la = a.syncedOnce ? (a.nextLimit ?? 50) : (a.firstLimit || 0);
+          const lb = b.syncedOnce ? (b.nextLimit ?? 50) : (b.firstLimit || 0);
+          return ((la || 999999) - (lb || 999999)) * mult;
+        }
+        if (key === 'lastSync') {
+          const ta = a.lastSync ? Date.parse(a.lastSync) : 0;
+          const tb = b.lastSync ? Date.parse(b.lastSync) : 0;
+          return (ta - tb) * mult;
+        }
+        return String(a[key] || '').localeCompare(String(b[key] || ''), 'pt-BR') * mult;
+      });
+    }
+
+    document.querySelectorAll('#fontesTable thead th[data-fontes-sort]').forEach((th) => {
+      const ind = th.querySelector('.sort-ind');
+      if (!ind) return;
+      ind.textContent = th.dataset.fontesSort === fState.fontesSort.key
+        ? (fState.fontesSort.dir === 'asc' ? '▲' : '▼')
+        : '';
+    });
+
+    const total = list.length;
+    const totalPages = Math.max(1, Math.ceil(total / fState.fontesPageSize));
+    if (fState.fontesPage > totalPages) fState.fontesPage = totalPages;
+    const start = (fState.fontesPage - 1) * fState.fontesPageSize;
+    const pageSources = list.slice(start, start + fState.fontesPageSize);
+
+    if ($('fontesPageInfo')) {
+      $('fontesPageInfo').textContent = `${total} fonte${total === 1 ? '' : 's'}`;
+      $('fontesPageIndicator').textContent = `${fState.fontesPage} / ${totalPages}`;
+      $('btnFontesPrev').disabled = fState.fontesPage <= 1;
+      $('btnFontesNext').disabled = fState.fontesPage >= totalPages;
+    }
+
+    if (!pageSources.length) {
       tbody.innerHTML = '<tr><td colspan="6" class="empty-cell">Nenhuma fonte cadastrada.</td></tr>';
       return;
     }
-    tbody.innerHTML = fState.sources.map((s) => {
+    tbody.innerHTML = pageSources.map((s) => {
       const hrs = (s.horarios || []).map(h => `<span class="badge ${horarioClass(h)}">${esc(h)}</span>`).join('');
       const flags = (s.kids ? '<span class="badge badge-kids">KIDS</span>' : '')
                   + (s.musica ? '<span class="badge badge-mus">MÚSICA</span>' : '');
-      const lim = s.syncedOnce ? 'Últimos 50' : (s.firstLimit ? `Top ${s.firstLimit}` : 'Tudo');
+      const minLbl = fmtDurRangeLabel(s.minDuration, s.maxDuration);
+      const padParts = [
+        `<span class="badge ${canalClass(s.canal)}">${esc(s.canal)}</span>`,
+        `<span class="badge ${diaClass(s.dia)}">${esc(s.dia || 'TODOS')}</span>`,
+        hrs,
+        flags,
+        minLbl ? `<span class="badge">${esc(minLbl)}</span>` : ''
+      ].filter(Boolean).join('<span class="pad-sep">|</span>');
+
+      const nextLim = s.nextLimit !== undefined ? Number(s.nextLimit) : 50;
+      const limTxt = s.syncedOnce
+        ? `Próx: ${fmtLimitLabel(nextLim)}`
+        : `1ª: ${fmtLimitLabel(s.firstLimit ?? 100)} · Próx: ${fmtLimitLabel(nextLim)}`;
+      const limSub = s.syncedOnce ? `<div class="title-sub">1ª: ${fmtLimitLabel(s.firstLimit ?? 100)}</div>` : '';
+
       const lastTxt = s.lastSync ? `${new Date(s.lastSync).toLocaleDateString('pt-BR')} (+${s.lastAdded || 0})` : 'Nunca';
+      const lastExtra = s.lastError
+        ? `<div class="title-sub" style="color:var(--red)" title="${esc(s.lastError)}">Erro no último sync</div>`
+        : (s.lastSkippedDur ? `<div class="title-sub">${s.lastSkippedDur} curto(s) filtrados</div>` : '');
+
       return `<tr data-id="${esc(s.id)}">
         <td class="col-check"><input type="checkbox" class="src-enable" ${s.enabled !== false ? 'checked' : ''}></td>
         <td class="title-cell">
           <div>${esc(s.name)}</div>
-          <div class="title-sub">${esc(s.url)}</div>
+          <div class="title-sub"><a class="yt-chan-link" href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.url)}</a></div>
         </td>
         <td>
-          <span class="badge ${canalClass(s.canal)}">${esc(s.canal)}</span>
-          <span class="badge ${diaClass(s.dia)}">${esc(s.dia || 'TODOS')}</span>
-          ${hrs} ${flags}
+          ${padParts}
           ${s.show_name ? `<div class="title-sub">Programa: ${esc(s.show_name)}</div>` : ''}
         </td>
-        <td>${esc(lim)}</td>
-        <td>${esc(lastTxt)}</td>
+        <td><div>${esc(limTxt)}</div>${limSub}</td>
+        <td><div>${esc(lastTxt)}</div>${lastExtra}</td>
         <td class="col-actions">
           <button type="button" class="btn-icon src-sync" title="Sincronizar esta fonte">↻</button>
           <button type="button" class="btn-icon src-edit" title="Editar fonte">✎</button>
@@ -123,7 +210,20 @@
     $('sourceModalTitle').textContent = src ? 'Editar Fonte' : 'Nova Fonte';
     $('srcUrl').value = src ? src.url : '';
     $('srcName').value = src ? src.name : '';
-    $('srcFirstLimit').value = src ? String(src.firstLimit || 0) : '100';
+
+    const firstLim = src ? (Number(src.firstLimit) || 0) : 100;
+    const nextLim = src ? (src.nextLimit !== undefined ? (Number(src.nextLimit) || 0) : 50) : 50;
+    $('srcFirstLimit').value = firstLim > 0 ? String(firstLim) : '';
+    $('srcNextLimit').value = nextLim > 0 ? String(nextLim) : '';
+
+    const secToMinVal = (s) => {
+      const n = Number(s) || 0;
+      if (n <= 0) return '';
+      return n % 60 === 0 ? String(n / 60) : String(Number((n / 60).toFixed(1)));
+    };
+    $('srcMinDurMin').value = src ? secToMinVal(src.minDuration) : '';
+    $('srcMaxDurMin').value = src ? secToMinVal(src.maxDuration) : '';
+
     $('srcCanal').value = src ? src.canal : 'SBT';
     $('srcDia').value = src ? (src.dia || 'TODOS') : 'TODOS';
     $('srcShow').value = src ? (src.show_name || '') : '';
@@ -131,16 +231,37 @@
     $('srcMusica').checked = src ? !!src.musica : false;
     const hs = new Set(src && src.horarios ? src.horarios : ['MANHA', 'TARDE', 'NOITE']);
     $('srcHorarios').querySelectorAll('input').forEach(i => { i.checked = hs.has(i.value); });
-    $('srcRules').value = (src && src.rules || []).map(r => `${r.keyword} => ${r.canal || ''}${r.show_name ? ' | ' + r.show_name : ''}`).join('\n');
+    $('srcRules').value = formatRules(src && src.rules);
     openModal('sourceModal');
+  }
+
+  function formatRules(rules) {
+    return (rules || []).map((r) => {
+      const fl = [];
+      if (r.kids === true) fl.push('KIDS');
+      if (r.musica === true) fl.push('MUSICA');
+      let right = r.canal || '';
+      if (r.show_name || fl.length) right += ` | ${r.show_name || ''}`;
+      if (fl.length) right += ` | ${fl.join(' ')}`;
+      return `${r.keyword} => ${right}`;
+    }).join('\n');
   }
 
   function parseRules(txt) {
     return String(txt || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean).map((line) => {
-      const [kw, right] = line.split('=>');
+      const idx = line.indexOf('=>');
+      if (idx < 0) return null;
+      const kw = line.slice(0, idx).trim();
+      const right = line.slice(idx + 2).trim();
       if (!kw || !right) return null;
-      const [canal, show] = right.split('|').map(x => x.trim());
-      return { keyword: kw.trim(), canal: canal || '', show_name: show || '' };
+      const [canal, show, flagsRaw] = right.split('|').map(x => x.trim());
+      const out = { keyword: kw, canal: canal || '', show_name: show || '' };
+      if (flagsRaw) {
+        const upper = flagsRaw.toUpperCase();
+        if (upper.includes('KIDS')) out.kids = true;
+        if (upper.includes('MUSIC')) out.musica = true;
+      }
+      return out;
     }).filter(Boolean);
   }
 
@@ -154,6 +275,13 @@
     $('btnRevPending').textContent = `Pendentes (${fState.pending.length})`;
     $('btnRevIgnored').textContent = `Ignorados (${fState.ignored.length})`;
 
+    const srcNames = [...new Set([...fState.pending, ...fState.ignored].map(x => x.sourceName || '').filter(Boolean))]
+      .sort((a, b) => a.localeCompare(b, 'pt-BR'));
+    const curSrc = $('revSourceFilter').value;
+    $('revSourceFilter').innerHTML = '<option value="">Todas fontes</option>'
+      + srcNames.map(s => `<option value="${mgr().esc(s)}">${mgr().esc(s)}</option>`).join('');
+    $('revSourceFilter').value = curSrc;
+
     const chOpts = '<option value="">Todas emissoras</option>'
       + mgr().getChannels().map(c => `<option value="${mgr().esc(c.canal)}">${mgr().esc(c.canal)}</option>`).join('');
     const curVal = $('revCanalFilter').value;
@@ -166,15 +294,45 @@
   function applyRevFilter() {
     const list = fState.revMode === 'pending' ? fState.pending : fState.ignored;
     const q = $('revSearch').value.trim().toLowerCase();
+    const src = $('revSourceFilter').value;
+    const dur = $('revDurFilter').value;
     const ch = $('revCanalFilter').value;
     fState.revFiltered = list.filter((it) => {
+      if (src && (it.sourceName || '') !== src) return false;
       if (ch && it.canal !== ch) return false;
+      if (dur) {
+        const sec = Number(it.duration) || 0;
+        if (dur === 'short' && !(sec > 0 && sec < 180)) return false;
+        if (dur === 'medium' && !(sec >= 180 && sec <= 1200)) return false;
+        if (dur === 'long' && !(sec > 1200)) return false;
+        if (dur === 'none' && sec > 0) return false;
+      }
       if (q) {
         const hay = `${it.title} ${it.channel} ${it.sourceName} ${it.id} ${it.show_name || ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
+
+    if (fState.revSort.key) {
+      const { key, dir } = fState.revSort;
+      const mult = dir === 'asc' ? 1 : -1;
+      fState.revFiltered.sort((a, b) => {
+        if (key === 'duration') return ((Number(a.duration) || 0) - (Number(b.duration) || 0)) * mult;
+        const va = String(key === 'source' ? (a.sourceName || a.channel || '') : (a[key] || ''));
+        const vb = String(key === 'source' ? (b.sourceName || b.channel || '') : (b[key] || ''));
+        return va.localeCompare(vb, 'pt-BR') * mult;
+      });
+    }
+
+    document.querySelectorAll('#revTable thead th[data-rev-sort]').forEach((th) => {
+      const ind = th.querySelector('.sort-ind');
+      if (!ind) return;
+      ind.textContent = th.dataset.revSort === fState.revSort.key
+        ? (fState.revSort.dir === 'asc' ? '▲' : '▼')
+        : '';
+    });
+
     const maxPage = Math.max(1, Math.ceil(fState.revFiltered.length / fState.revPageSize));
     if (fState.revPage > maxPage) fState.revPage = maxPage;
     renderRevTable();
@@ -182,7 +340,7 @@
   }
 
   function renderRevTable() {
-    const { esc, attachAutocomplete, getProgramas, getChannels } = mgr();
+    const { esc, attachAutocomplete, getProgramas, getChannels, ytChannelUrl } = mgr();
     const tbody = $('revBody');
     const start = (fState.revPage - 1) * fState.revPageSize;
     const pageItems = fState.revFiltered.slice(start, start + fState.revPageSize);
@@ -195,7 +353,7 @@
     $('btnRevNext').disabled = fState.revPage >= totalPages;
 
     if (!pageItems.length) {
-      tbody.innerHTML = '<tr><td colspan="8" class="empty-cell">Nenhum item nesta lista.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="10" class="empty-cell">Nenhum item nesta lista.</td></tr>';
       $('chkRevPage').checked = false;
       return;
     }
@@ -207,19 +365,29 @@
     tbody.innerHTML = pageItems.map((it) => {
       const chk = fState.revSelected.has(it.id);
       const hrs = new Set(it.horarios || ['MANHA', 'TARDE', 'NOITE']);
+      const ytUrl = ytChannelUrl(it.channel, it.channel_id);
+      const ytLinkHtml = it.channel
+        ? `<a class="yt-chan-link" href="${esc(ytUrl)}" target="_blank" rel="noopener noreferrer" title="Abrir canal no YouTube">${esc(it.channel)}</a>`
+        : '—';
       const actions = fState.revMode === 'pending'
         ? `<button type="button" class="btn-icon rev-play" title="Preview">▶</button>
            <button type="button" class="btn-icon rev-approve" title="Aprovar na grade">✓</button>
-           <button type="button" class="btn-icon del rev-ignore" title="Ignorar">✕</button>`
+           <button type="button" class="btn-icon rev-ignore" title="Ignorar">✕</button>
+           <button type="button" class="btn-icon del rev-del-direct" title="Excluir da revisão (sem ignorar)">🗑</button>`
         : `<button type="button" class="btn-icon rev-play" title="Preview">▶</button>
            <button type="button" class="btn-icon rev-restore" title="Restaurar pra Revisão">↩</button>
            <button type="button" class="btn-icon del rev-del-perm" title="Excluir definitivamente">🗑</button>`;
       return `<tr class="${chk ? 'selected' : ''}" data-id="${esc(it.id)}">
         <td class="col-check"><input type="checkbox" class="rev-chk" ${chk ? 'checked' : ''}></td>
         <td class="title-cell">
-          <div>${esc(it.title || it.id)}</div>
-          <div class="title-sub">${esc(it.id)} · ${esc(it.duration_string || '—')} · ${esc(it.sourceName || it.channel || '')}</div>
+          <div><button type="button" class="title-link rev-play" title="Assistir preview">${esc(it.title || it.id)}</button></div>
+          <div class="title-sub">${esc(it.id)}</div>
         </td>
+        <td>
+          <div>${esc(it.sourceName || '—')}</div>
+          <div class="title-sub">${ytLinkHtml}</div>
+        </td>
+        <td>${esc(it.duration_string || '—')}</td>
         <td><select class="rev-canal" ${fState.revMode === 'ignored' ? 'disabled' : ''}>${chOpts}</select></td>
         <td><select class="rev-dia" ${fState.revMode === 'ignored' ? 'disabled' : ''}>${diaOpts}</select></td>
         <td><input type="text" class="rev-show" autocomplete="off" value="${esc(it.show_name || '')}" placeholder="Programa" ${fState.revMode === 'ignored' ? 'disabled' : ''}></td>
@@ -250,7 +418,7 @@
         attachAutocomplete(showInp, getProgramas, (val) => { showInp.value = val; it.show_name = val; });
       }
     });
-    $('chkRevPage').checked = pageItems.every(it => fState.revSelected.has(it.id));
+    $('chkRevPage').checked = pageItems.length > 0 && pageItems.every(it => fState.revSelected.has(it.id));
   }
 
   function readRowPayload(tr, baseItem) {
@@ -285,14 +453,80 @@
     loadFontes();
     loadReview();
 
-    // Config auto-sync
-    const saveAutoSync = () => fetch('/api/fontes/config', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ enabled: $('chkAutoSync').checked, intervalHours: Number($('selSyncInterval').value) })
-    });
+    // Config auto-sync (dias da semana + horário exato)
+    const saveAutoSync = () => {
+      const days = [...$('syncDaysPills').querySelectorAll('.day-pill.active')].map(b => Number(b.dataset.day));
+      return fetch('/api/fontes/config', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          enabled: $('chkAutoSync').checked,
+          days,
+          time: $('inpSyncTime').value || '03:00'
+        })
+      });
+    };
     $('chkAutoSync').addEventListener('change', saveAutoSync);
-    $('selSyncInterval').addEventListener('change', saveAutoSync);
+    $('inpSyncTime').addEventListener('change', saveAutoSync);
+    $('syncDaysPills').addEventListener('click', (e) => {
+      const btn = e.target.closest('.day-pill');
+      if (!btn) return;
+      btn.classList.toggle('active');
+      saveAutoSync();
+    });
+
+    $('btnGlobalRules').addEventListener('click', () => {
+      $('globalRulesInput').value = formatRules(fState.globalRules);
+      mgr().openModal('globalRulesModal');
+    });
+    $('globalRulesForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const globalRules = parseRules($('globalRulesInput').value);
+      await fetch('/api/fontes/config', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ globalRules })
+      });
+      mgr().closeModal('globalRulesModal');
+      loadFontes();
+    });
+
+    $('btnViewSyncLog').addEventListener('click', () => {
+      const log = fState.lastSyncLog;
+      if (!log) return;
+      const { esc } = mgr();
+      $('syncLogSub').textContent = log.at ? `Executado em ${new Date(log.at).toLocaleString('pt-BR')}` : '';
+      const rows = (log.items || []).map((it) => {
+        const st = it.status === 'err'
+          ? `<span class="badge badge-dup">ERRO</span> <span class="title-sub">${esc(it.error || '')}</span>`
+          : `<span class="badge badge-kids">OK</span>`;
+        const samples = (it.filteredSamples || []).map(x => `${x.title} (${x.duration_string || '0s'})`).join('\n');
+        const durCell = it.skippedDuration
+          ? `<span title="${esc(samples)}">${it.skippedDuration} curto(s)</span>`
+          : '0';
+        return `<tr>
+          <td>${esc(it.sourceName)}</td>
+          <td>${st}</td>
+          <td>${it.fetched || 0}</td>
+          <td>+${it.added || 0}</td>
+          <td>${it.skippedKnown || 0}</td>
+          <td>${durCell}</td>
+        </tr>`;
+      }).join('');
+      $('syncLogContent').innerHTML = rows
+        ? `<table class="sync-log-table"><thead><tr><th>Fonte</th><th>Status</th><th>Lidos</th><th>Novos</th><th>Conhecidos</th><th>Curtos filtrados</th></tr></thead><tbody>${rows}</tbody></table>`
+        : '<div class="empty-cell">Nenhum detalhe registrado.</div>';
+      mgr().openModal('syncLogModal');
+    });
+
+    document.querySelectorAll('#fontesTable thead th[data-fontes-sort]').forEach((th) => {
+      th.addEventListener('click', () => {
+        const k = th.dataset.fontesSort;
+        if (fState.fontesSort.key === k) fState.fontesSort.dir = fState.fontesSort.dir === 'asc' ? 'desc' : 'asc';
+        else { fState.fontesSort.key = k; fState.fontesSort.dir = 'asc'; }
+        renderFontesTable();
+      });
+    });
 
     $('btnSyncAll').addEventListener('click', async () => {
       await fetch('/api/fontes/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
@@ -303,10 +537,15 @@
     $('sourceForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const hrs = [...$('srcHorarios').querySelectorAll('input:checked')].map(i => i.value);
+      const minDur = Math.max(0, Math.round((Number($('srcMinDurMin').value) || 0) * 60));
+      const maxDur = Math.max(0, Math.round((Number($('srcMaxDurMin').value) || 0) * 60));
       const payload = {
         url: $('srcUrl').value.trim(),
         name: $('srcName').value.trim() || $('srcUrl').value.trim(),
         firstLimit: Number($('srcFirstLimit').value) || 0,
+        nextLimit: Number($('srcNextLimit').value) || 0,
+        minDuration: minDur,
+        maxDuration: maxDur,
         canal: $('srcCanal').value,
         dia: $('srcDia').value,
         horarios: hrs.length ? hrs : ['MANHA', 'TARDE', 'NOITE'],
@@ -362,11 +601,36 @@
       applyRevFilter();
     });
     $('revSearch').addEventListener('input', () => { fState.revPage = 1; applyRevFilter(); });
+    $('revSourceFilter').addEventListener('change', () => { fState.revPage = 1; applyRevFilter(); });
+    $('revDurFilter').addEventListener('change', () => { fState.revPage = 1; applyRevFilter(); });
     $('revCanalFilter').addEventListener('change', () => { fState.revPage = 1; applyRevFilter(); });
+    document.querySelectorAll('#revTable thead th[data-rev-sort]').forEach((th) => {
+      th.addEventListener('click', () => {
+        const k = th.dataset.revSort;
+        if (fState.revSort.key === k) fState.revSort.dir = fState.revSort.dir === 'asc' ? 'desc' : 'asc';
+        else { fState.revSort.key = k; fState.revSort.dir = 'asc'; }
+        applyRevFilter();
+      });
+    });
     $('btnRevPrev').addEventListener('click', () => { if (fState.revPage > 1) { fState.revPage--; renderRevTable(); } });
     $('btnRevNext').addEventListener('click', () => {
       const max = Math.max(1, Math.ceil(fState.revFiltered.length / fState.revPageSize));
       if (fState.revPage < max) { fState.revPage++; renderRevTable(); }
+    });
+    $('revPageSizeSelect').addEventListener('change', (e) => {
+      fState.revPageSize = Number(e.target.value) || 50;
+      fState.revPage = 1;
+      applyRevFilter();
+    });
+    $('btnFontesPrev').addEventListener('click', () => { if (fState.fontesPage > 1) { fState.fontesPage--; renderFontesTable(); } });
+    $('btnFontesNext').addEventListener('click', () => {
+      const max = Math.max(1, Math.ceil(fState.sources.length / fState.fontesPageSize));
+      if (fState.fontesPage < max) { fState.fontesPage++; renderFontesTable(); }
+    });
+    $('fontesPageSizeSelect').addEventListener('change', (e) => {
+      fState.fontesPageSize = Number(e.target.value) || 50;
+      fState.fontesPage = 1;
+      renderFontesTable();
     });
     $('chkRevPage').addEventListener('change', (e) => {
       const on = e.target.checked;
@@ -391,12 +655,47 @@
         renderRevBulkBar();
         return;
       }
-      if (e.target.closest('.rev-play')) mgr().openPreview(item);
-      else if (e.target.closest('.rev-approve')) {
+      if (e.target.closest('.rev-play')) {
+        if (fState.revMode === 'pending') {
+          mgr().openPreview(item, {
+            reviewMode: 'pending',
+            initialData: readRowPayload(tr, item),
+            onApprove: async (payload) => {
+              await fetch('/api/review/approve', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ items: [payload] })
+              });
+              fState.revSelected.delete(id);
+              await Promise.all([loadReview(), mgr().refreshCatalog()]);
+            },
+            onIgnore: async () => {
+              await fetch('/api/review/ignore', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ ids: [id] })
+              });
+              fState.revSelected.delete(id);
+              loadReview();
+            },
+            onDelete: () => {
+              mgr().confirmDelete(`Excluir "${item.title || item.id}" direto da fila de revisão (sem enviar para Ignorados)?`, async () => {
+                await fetch('/api/review/pending', {
+                  method: 'DELETE', headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ ids: [id] })
+                });
+                fState.revSelected.delete(id);
+                loadReview();
+              });
+            }
+          });
+        } else {
+          mgr().openPreview(item);
+        }
+      } else if (e.target.closest('.rev-approve')) {
         await fetch('/api/review/approve', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ items: [readRowPayload(tr, item)] })
         });
+        fState.revSelected.delete(id);
         await Promise.all([loadReview(), mgr().refreshCatalog()]);
       } else if (e.target.closest('.rev-ignore')) {
         await fetch('/api/review/ignore', {
@@ -405,6 +704,15 @@
         });
         fState.revSelected.delete(id);
         loadReview();
+      } else if (e.target.closest('.rev-del-direct')) {
+        mgr().confirmDelete(`Excluir "${item.title || item.id}" direto da fila de revisão (sem enviar para Ignorados)?`, async () => {
+          await fetch('/api/review/pending', {
+            method: 'DELETE', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ids: [id] })
+          });
+          fState.revSelected.delete(id);
+          loadReview();
+        });
       } else if (e.target.closest('.rev-restore')) {
         await fetch('/api/review/restore', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -458,6 +766,19 @@
       loadReview();
     });
 
+    $('btnRevBulkDelDirect').addEventListener('click', () => {
+      const ids = [...fState.revSelected];
+      if (!ids.length) return;
+      mgr().confirmDelete(`Excluir ${ids.length} vídeo(s) direto da revisão (sem enviar para Ignorados)?`, async () => {
+        await fetch('/api/review/pending', {
+          method: 'DELETE', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ids })
+        });
+        fState.revSelected.clear();
+        loadReview();
+      });
+    });
+
     $('btnRevBulkRestore').addEventListener('click', async () => {
       const ids = [...fState.revSelected];
       if (!ids.length) return;
@@ -483,7 +804,8 @@
     });
 
     window.TV90_FONTES = {
-      refreshAll: () => Promise.all([loadFontes(), loadReview()])
+      refreshAll: () => Promise.all([loadFontes(), loadReview()]),
+      getSnapshot: () => ({ sources: fState.sources, pending: fState.pending, ignored: fState.ignored })
     };
   });
 })();

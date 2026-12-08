@@ -54,6 +54,7 @@
         <div class="search-wrap">
           <input id="searchInput" type="search" placeholder="Buscar por título, programa, canal YT ou ID...">
         </div>
+        <input id="addProgramaFilter" type="text" class="prog-filter-input" placeholder="+ Programa" autocomplete="off" aria-label="Filtrar por Programa">
         <select id="addCanalFilter" aria-label="Filtrar por Emissora">
           <option value="">+ Emissora</option>
         </select>
@@ -84,7 +85,6 @@
           <option value="no-kids">Sem Kids</option>
           <option value="no-musica">Sem Música</option>
         </select>
-        <input id="addProgramaFilter" type="text" class="prog-filter-input" placeholder="+ Programa" autocomplete="off" aria-label="Filtrar por Programa">
         <button type="button" class="btn btn-sec" id="btnDeadCheck" title="Verificar no YouTube quais vídeos estão indisponíveis">Checar links mortos</button>
         <button type="button" class="btn btn-sec btn-dead-filter" id="btnDeadOnly" hidden>Indisponíveis (0)</button>
         <button type="button" class="btn btn-sec" id="btnClearFilters" hidden>Limpar filtros</button>
@@ -128,9 +128,10 @@
           <label class="page-size-label">
             Por página:
             <select id="pageSizeSelect">
-              <option value="50" selected>50</option>
-              <option value="100">100</option>
+              <option value="50">50</option>
+              <option value="100" selected>100</option>
               <option value="200">200</option>
+              <option value="500">500</option>
             </select>
           </label>
           <button type="button" class="btn btn-sec" id="btnPrevPage">← Anterior</button>
@@ -148,16 +149,23 @@
         <div class="fontes-auto">
           <label class="inline-chk">
             <input type="checkbox" id="chkAutoSync">
-            <strong>Sync Automático</strong>
+            <strong>Sync Auto</strong>
           </label>
-          <select id="selSyncInterval" aria-label="Frequência do Sync Automático">
-            <option value="12">A cada 12h</option>
-            <option value="24" selected>Diário (24h)</option>
-            <option value="168">Semanal (7 dias)</option>
-          </select>
+          <div class="weekday-pills" id="syncDaysPills" role="group" aria-label="Dias da semana para Sync Automático">
+            <button type="button" class="day-pill" data-day="0">DOM</button>
+            <button type="button" class="day-pill" data-day="1">SEG</button>
+            <button type="button" class="day-pill" data-day="2">TER</button>
+            <button type="button" class="day-pill" data-day="3">QUA</button>
+            <button type="button" class="day-pill" data-day="4">QUI</button>
+            <button type="button" class="day-pill" data-day="5">SEX</button>
+            <button type="button" class="day-pill" data-day="6">SAB</button>
+          </div>
+          <input type="time" id="inpSyncTime" value="03:00" aria-label="Horário exato do Sync Automático">
           <span class="muted-text" id="lastSyncInfo">Último sync: nunca</span>
+          <button type="button" class="btn btn-sec btn-sm" id="btnViewSyncLog" hidden>📋 Ver Log</button>
         </div>
         <div class="fontes-actions">
+          <button type="button" class="btn btn-sec" id="btnGlobalRules">⚙ Regras Globais</button>
           <button type="button" class="btn btn-sec" id="btnSyncAll">↻ Sincronizar Todas</button>
           <button type="button" class="btn btn-pri" id="btnNewSource">+ Nova Fonte</button>
         </div>
@@ -171,10 +179,10 @@
           <thead>
             <tr>
               <th>Ativo</th>
-              <th>Nome / URL</th>
-              <th>Padrões Sugeridos</th>
-              <th>1ª Sync</th>
-              <th>Último Sync</th>
+              <th class="sortable" data-fontes-sort="name">Nome / URL <span class="sort-ind"></span></th>
+              <th class="sortable" data-fontes-sort="canal">Padrões Sugeridos <span class="sort-ind"></span></th>
+              <th class="sortable" data-fontes-sort="limit">Limite Sync <span class="sort-ind"></span></th>
+              <th class="sortable" data-fontes-sort="lastSync">Último Sync <span class="sort-ind"></span></th>
               <th class="col-actions">Ações</th>
             </tr>
           </thead>
@@ -182,6 +190,24 @@
             <tr><td colspan="6" class="empty-cell">Carregando fontes...</td></tr>
           </tbody>
         </table>
+      </div>
+
+      <div class="pagination-bar">
+        <div class="page-info" id="fontesPageInfo">0 fontes</div>
+        <div class="page-controls">
+          <label class="page-size-label">
+            Por página:
+            <select id="fontesPageSizeSelect">
+              <option value="50">50</option>
+              <option value="100" selected>100</option>
+              <option value="200">200</option>
+              <option value="500">500</option>
+            </select>
+          </label>
+          <button type="button" class="btn btn-sec" id="btnFontesPrev">← Anterior</button>
+          <span id="fontesPageIndicator">1 / 1</span>
+          <button type="button" class="btn btn-sec" id="btnFontesNext">Próxima →</button>
+        </div>
       </div>
     </section>
   </main>
@@ -197,6 +223,16 @@
         <div class="search-wrap">
           <input id="revSearch" type="search" placeholder="Filtrar na fila por título, canal YT ou fonte...">
         </div>
+        <select id="revSourceFilter" aria-label="Filtrar revisão por Fonte">
+          <option value="">Todas fontes</option>
+        </select>
+        <select id="revDurFilter" aria-label="Filtrar revisão por Duração">
+          <option value="">Todas durações</option>
+          <option value="short">Curtos (&lt; 3 min)</option>
+          <option value="medium">Médios (3–20 min)</option>
+          <option value="long">Longos (&gt; 20 min)</option>
+          <option value="none">Sem duração</option>
+        </select>
         <select id="revCanalFilter" aria-label="Filtrar revisão por Emissora">
           <option value="">Todas emissoras</option>
         </select>
@@ -209,17 +245,19 @@
           <thead>
             <tr>
               <th class="col-check"><input type="checkbox" id="chkRevPage" title="Selecionar página"></th>
-              <th>Vídeo / Fonte</th>
-              <th>Emissora</th>
-              <th>Dia</th>
-              <th>Programa</th>
+              <th class="sortable" data-rev-sort="title">Vídeo <span class="sort-ind"></span></th>
+              <th class="sortable" data-rev-sort="source">Fonte <span class="sort-ind"></span></th>
+              <th class="sortable" data-rev-sort="duration">Duração <span class="sort-ind"></span></th>
+              <th class="sortable" data-rev-sort="canal">Emissora <span class="sort-ind"></span></th>
+              <th class="sortable" data-rev-sort="dia">Dia <span class="sort-ind"></span></th>
+              <th class="sortable" data-rev-sort="show_name">Programa <span class="sort-ind"></span></th>
               <th>Horários</th>
               <th>Tags</th>
               <th class="col-actions">Ações</th>
             </tr>
           </thead>
           <tbody id="revBody">
-            <tr><td colspan="8" class="empty-cell">Carregando fila de revisão...</td></tr>
+            <tr><td colspan="10" class="empty-cell">Carregando fila de revisão...</td></tr>
           </tbody>
         </table>
       </div>
@@ -227,6 +265,15 @@
       <div class="pagination-bar">
         <div class="page-info" id="revPageInfo">0 itens</div>
         <div class="page-controls">
+          <label class="page-size-label">
+            Por página:
+            <select id="revPageSizeSelect">
+              <option value="50">50</option>
+              <option value="100" selected>100</option>
+              <option value="200">200</option>
+              <option value="500">500</option>
+            </select>
+          </label>
           <button type="button" class="btn btn-sec" id="btnRevPrev">← Anterior</button>
           <span id="revPageIndicator">1 / 1</span>
           <button type="button" class="btn btn-sec" id="btnRevNext">Próxima →</button>
@@ -251,6 +298,7 @@
     <div class="bulk-actions" id="revBulkPendingBtns">
       <button type="button" class="btn btn-pri" id="btnRevBulkApprove">✓ Aprovar Selecionados</button>
       <button type="button" class="btn btn-sec" id="btnRevBulkIgnore">✕ Ignorar Selecionados</button>
+      <button type="button" class="btn btn-danger" id="btnRevBulkDelDirect">🗑 Excluir Direto</button>
       <button type="button" class="btn btn-sec" id="btnRevClearSel">Limpar seleção</button>
     </div>
     <div class="bulk-actions" id="revBulkIgnoredBtns" hidden>
@@ -272,19 +320,28 @@
           <label for="srcUrl">URL do Canal ou Playlist do YouTube</label>
           <input id="srcUrl" type="text" placeholder="https://www.youtube.com/channel/UC... ou playlist?list=..." required>
         </div>
+        <div class="field">
+          <label for="srcName">Nome amigável</label>
+          <input id="srcName" type="text" placeholder="Ex: Canal Nostalgia 90">
+        </div>
         <div class="edit-grid-2">
           <div class="field">
-            <label for="srcName">Nome amigável</label>
-            <input id="srcName" type="text" placeholder="Ex: Canal Nostalgia 90">
+            <label for="srcFirstLimit">Limite na 1ª sync (vídeos)</label>
+            <input id="srcFirstLimit" type="number" min="0" step="1" placeholder="Sem limite (puxa tudo)">
           </div>
           <div class="field">
-            <label for="srcFirstLimit">Limite na 1ª sincronia</label>
-            <select id="srcFirstLimit">
-              <option value="0">Tudo (sem limite)</option>
-              <option value="100" selected>Últimos 100 vídeos</option>
-              <option value="50">Últimos 50 vídeos</option>
-              <option value="30">Últimos 30 vídeos</option>
-            </select>
+            <label for="srcNextLimit">Demais syncs (últimos X)</label>
+            <input id="srcNextLimit" type="number" min="0" step="1" placeholder="Sem limite (puxa tudo)">
+          </div>
+        </div>
+        <div class="edit-grid-2">
+          <div class="field">
+            <label for="srcMinDurMin">Duração mín (min)</label>
+            <input id="srcMinDurMin" type="number" min="0" step="any" placeholder="Sem limite">
+          </div>
+          <div class="field">
+            <label for="srcMaxDurMin">Duração máx (min)</label>
+            <input id="srcMaxDurMin" type="number" min="0" step="any" placeholder="Sem limite">
           </div>
         </div>
         <div class="edit-grid-2">
@@ -330,8 +387,8 @@
           </div>
         </div>
         <div class="field">
-          <label for="srcRules">Regras por palavra-chave no título (opcional — uma por linha: palavra => EMISSORA | Programa)</label>
-          <textarea id="srcRules" rows="2" placeholder="chaves => SBT | Chaves&#10;castelo => CULTURA | Castelo Rá-Tim-Bum"></textarea>
+          <label for="srcRules">Regras adicionais desta fonte (complementam/sobrescrevem as Regras Globais — palavra =&gt; EMISSORA | Programa | KIDS/MUSICA)</label>
+          <textarea id="srcRules" rows="2" placeholder="chaves => SBT | Chaves | KIDS&#10;castelo => CULTURA | Castelo Rá-Tim-Bum"></textarea>
         </div>
         <div class="modal-foot">
           <button type="button" class="btn btn-sec" data-close="sourceModal">Cancelar</button>
@@ -343,40 +400,105 @@
 
   <!-- Modal Importar Arquivo (JSON / TSV) -->
   <div class="modal-backdrop" id="fileImportModal" hidden>
-    <div class="modal" role="dialog" aria-modal="true">
+    <div class="modal modal-xl" role="dialog" aria-modal="true">
       <div class="modal-head">
         <div>
           <h3>Importar Lista (JSON / TSV)</h3>
-          <div class="modal-sub">Restaure um backup ou mescle outro arquivo exportado</div>
+          <div class="modal-sub">Analise novos vs duplicados, filtre por emissora ou item e escolha como aplicar</div>
         </div>
         <button type="button" class="btn-icon" data-close="fileImportModal">✕</button>
       </div>
-      <form id="fileImportForm" class="edit-form">
+      <form id="fileImportForm" class="edit-form imp-file-box">
         <div class="field">
           <label for="importFileInput">Arquivo (.json ou .tsv)</label>
           <input id="importFileInput" type="file" accept=".json,.tsv,application/json,text/tab-separated-values">
         </div>
-        <div class="import-status" id="fileDetectInfo" hidden></div>
+        <div class="imp-diag-summary" id="fileDetectInfo" hidden></div>
+
         <div class="edit-row" id="backupPartsBox" hidden>
-          <label>O que restaurar do Backup Completo</label>
-          <div class="checks">
-            <label><input type="checkbox" id="impPartLista" checked> Grade Atual</label>
-            <label><input type="checkbox" id="impPartFontes" checked> Fontes</label>
-            <label><input type="checkbox" id="impPartReview" checked> Revisão</label>
-            <label><input type="checkbox" id="impPartIgnored" checked> Ignorados</label>
+          <label>Blocos encontrados (escolha o que importar e como tratar conflitos)</label>
+          <div class="backup-parts-grid">
+            <div class="backup-part-row" id="impRowLista">
+              <label class="inline-chk"><input type="checkbox" id="impPartLista" checked> <span id="impPartListaLbl">Grade Atual</span></label>
+              <select id="impModeLista">
+                <option value="merge">Só novos (Mesclar)</option>
+                <option value="update">Atualizar duplicados</option>
+                <option value="replace">Substituir tudo</option>
+              </select>
+            </div>
+            <div class="backup-part-row" id="impRowFontes">
+              <label class="inline-chk"><input type="checkbox" id="impPartFontes" checked> <span id="impPartFontesLbl">Fontes</span></label>
+              <select id="impModeFontes">
+                <option value="merge">Só novos (Mesclar)</option>
+                <option value="update">Atualizar duplicados</option>
+                <option value="replace">Substituir tudo</option>
+              </select>
+            </div>
+            <div class="backup-part-row" id="impRowReview">
+              <label class="inline-chk"><input type="checkbox" id="impPartReview" checked> <span id="impPartReviewLbl">Revisão</span></label>
+              <select id="impModeReview">
+                <option value="merge">Só novos (Mesclar)</option>
+                <option value="update">Atualizar duplicados</option>
+                <option value="replace">Substituir tudo</option>
+              </select>
+            </div>
+            <div class="backup-part-row" id="impRowIgnored">
+              <label class="inline-chk"><input type="checkbox" id="impPartIgnored" checked> <span id="impPartIgnoredLbl">Ignorados</span></label>
+              <select id="impModeIgnored">
+                <option value="merge">Só novos (Mesclar)</option>
+                <option value="update">Atualizar duplicados</option>
+                <option value="replace">Substituir tudo</option>
+              </select>
+            </div>
           </div>
         </div>
-        <div class="edit-row">
-          <label>Modo de importação</label>
+
+        <div class="edit-row" id="globalImportModeRow" hidden>
+          <label>Como tratar itens já existentes</label>
           <div class="checks">
-            <label><input type="radio" name="importMode" value="merge" checked> Mesclar (adiciona só os novos)</label>
-            <label><input type="radio" name="importMode" value="replace"> Substituir</label>
+            <label><input type="radio" name="importMode" value="merge" checked> Só novos (Mesclar)</label>
+            <label><input type="radio" name="importMode" value="update"> Atualizar duplicados</label>
+            <label><input type="radio" name="importMode" value="replace"> Substituir tudo</label>
           </div>
         </div>
+
+        <div class="edit-row" id="impEmissorasBox" hidden>
+          <label>Filtrar por Emissora do arquivo</label>
+          <div class="imp-emissora-chips" id="impEmissoraChips"></div>
+        </div>
+
+        <div class="edit-row" id="impChecklistToggleRow" hidden>
+          <button type="button" class="btn btn-sec btn-sm" id="btnToggleImpItems">▸ Ver / escolher itens manualmente</button>
+        </div>
+
+        <div id="impChecklistBox" hidden>
+          <div class="imp-checklist-toolbar">
+            <input id="impChecklistSearch" type="search" placeholder="Filtrar itens por título, ID, canal ou emissora...">
+            <div class="fontes-actions">
+              <button type="button" class="btn btn-sec btn-sm" id="btnImpMarkNew">Marcar só novos</button>
+              <button type="button" class="btn btn-sec btn-sm" id="btnImpMarkAll">Todos</button>
+              <button type="button" class="btn btn-sec btn-sm" id="btnImpMarkNone">Nenhum</button>
+            </div>
+          </div>
+          <div class="imp-checklist-wrap">
+            <table class="imp-checklist-table">
+              <thead>
+                <tr>
+                  <th class="col-check"></th>
+                  <th>Item</th>
+                  <th>Bloco / Emissora</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody id="impChecklistBody"></tbody>
+            </table>
+          </div>
+        </div>
+
         <div class="import-status" id="fileImportStatus" hidden></div>
         <div class="modal-foot">
-          <button type="button" class="btn btn-sec" data-close="fileImportModal">Cancelar</button>
-          <button type="submit" class="btn btn-pri" id="btnConfirmFileImport">Importar arquivo</button>
+          <button type="button" class="btn btn-sec" id="btnCancelFileImport" data-close="fileImportModal">Cancelar</button>
+          <button type="submit" class="btn btn-pri" id="btnConfirmFileImport">Importar selecionados</button>
         </div>
       </form>
     </div>
@@ -476,11 +598,53 @@
         <button type="button" class="btn-icon" data-close="previewModal">✕</button>
       </div>
       <div class="video-frame-wrap">
-        <iframe id="previewIframe" src="" allow="autoplay; encrypted-media" allowfullscreen></iframe>
+        <iframe id="previewIframe" src="" title="YouTube video player" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
+      </div>
+      <div class="preview-rev-panel" id="previewRevPanel" hidden>
+        <div class="preview-rev-grid">
+          <label>Emissora <select id="prevRevCanal"></select></label>
+          <label>Dia
+            <select id="prevRevDia">
+              <option value="TODOS">TODOS</option>
+              <option value="SEMANA">SEMANA</option>
+              <option value="SEG_A_SAB">SEG_A_SAB</option>
+              <option value="SAB|DOM">SAB|DOM</option>
+              <option value="DOM">DOM</option>
+              <option value="SEG">SEG</option>
+              <option value="TER">TER</option>
+              <option value="QUA">QUA</option>
+              <option value="QUI">QUI</option>
+              <option value="SEX">SEX</option>
+              <option value="SAB">SAB</option>
+            </select>
+          </label>
+          <label>Programa <input id="prevRevShow" type="text" autocomplete="off" placeholder="Programa"></label>
+          <div class="prev-rev-checks-wrap">
+            <span>Horários</span>
+            <div class="imp-mini-checks" id="prevRevHorarios">
+              <label><input type="checkbox" value="MANHA">M</label>
+              <label><input type="checkbox" value="TARDE">T</label>
+              <label><input type="checkbox" value="NOITE">N</label>
+              <label><input type="checkbox" value="MADRUGADA">Md</label>
+            </div>
+          </div>
+          <div class="prev-rev-checks-wrap">
+            <span>Flags</span>
+            <div class="imp-mini-checks">
+              <label><input type="checkbox" id="prevRevKids">Kids</label>
+              <label><input type="checkbox" id="prevRevMusica">Mús</label>
+            </div>
+          </div>
+        </div>
       </div>
       <div class="modal-foot">
         <a id="previewYtLink" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-sec">Abrir no YouTube ↗</a>
-        <button type="button" class="btn btn-pri" data-close="previewModal">Fechar</button>
+        <div class="preview-rev-actions" id="previewRevActions" hidden>
+          <button type="button" class="btn btn-danger" id="btnPrevRevDel">🗑 Excluir</button>
+          <button type="button" class="btn btn-sec" id="btnPrevRevIgnore">✕ Ignorar</button>
+          <button type="button" class="btn btn-pri" id="btnPrevRevApprove">✓ Aprovar</button>
+        </div>
+        <button type="button" class="btn btn-pri" id="btnPrevClose" data-close="previewModal">Fechar</button>
       </div>
     </div>
   </div>
@@ -562,6 +726,46 @@
       <div class="modal-foot">
         <button type="button" class="btn btn-sec" data-close="deleteModal">Cancelar</button>
         <button type="button" class="btn btn-danger" id="btnConfirmDelete">Excluir definitivamente</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Regras Globais -->
+  <div class="modal-backdrop" id="globalRulesModal" hidden>
+    <div class="modal modal-lg" role="dialog" aria-modal="true">
+      <div class="modal-head">
+        <div>
+          <h3>Regras Globais de Auto-Classificação</h3>
+          <div class="modal-sub">Aplicadas a todas as fontes durante a sincronização (regras individuais da fonte têm prioridade se também casarem)</div>
+        </div>
+        <button type="button" class="btn-icon" data-close="globalRulesModal">✕</button>
+      </div>
+      <form id="globalRulesForm" class="edit-form">
+        <div class="field">
+          <label for="globalRulesInput">Uma regra por linha: palavra =&gt; EMISSORA | Programa | FLAGS opcionais (KIDS, MUSICA)</label>
+          <textarea id="globalRulesInput" rows="10" placeholder="chaves => SBT | Chaves | KIDS&#10;tv colosso => GLOBO | TV Colosso | KIDS&#10;hermes e renato => MTV | Hermes e Renato"></textarea>
+        </div>
+        <div class="modal-foot">
+          <button type="button" class="btn btn-sec" data-close="globalRulesModal">Cancelar</button>
+          <button type="submit" class="btn btn-pri">Salvar regras globais</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Log da Última Sincronização -->
+  <div class="modal-backdrop" id="syncLogModal" hidden>
+    <div class="modal modal-lg" role="dialog" aria-modal="true">
+      <div class="modal-head">
+        <div>
+          <h3>Log da Última Sincronização</h3>
+          <div class="modal-sub" id="syncLogSub"></div>
+        </div>
+        <button type="button" class="btn-icon" data-close="syncLogModal">✕</button>
+      </div>
+      <div id="syncLogContent" class="sync-log-wrap"></div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-pri" data-close="syncLogModal">Fechar</button>
       </div>
     </div>
   </div>
