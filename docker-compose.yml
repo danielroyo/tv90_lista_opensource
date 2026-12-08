@@ -7,7 +7,4 @@ services:
     ports:
       - "8090:8090"
     volumes:
-      - tv90-dados:/data
-
-volumes:
-  tv90-dados:
+      - ./data:/data
