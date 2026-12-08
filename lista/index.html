@@ -39,14 +39,19 @@
     </nav>
   </header>
 
-  <main class="container">
-    <!-- Barra de filtros com pills removíveis -->
+  <nav class="tabs-bar" aria-label="Seções do gerenciador">
+    <button type="button" class="tab-btn active" data-tab="grade">Grade Atual <span class="tab-badge" id="tabBadgeGrade">0</span></button>
+    <button type="button" class="tab-btn" data-tab="fontes">Fontes <span class="tab-badge" id="tabBadgeFontes">0</span></button>
+    <button type="button" class="tab-btn" data-tab="revisao">Revisão <span class="tab-badge" id="tabBadgeRevisao">0</span></button>
+  </nav>
+
+  <!-- ABA 1: GRADE ATUAL -->
+  <main class="container tab-pane" id="tabGrade">
     <section class="card filter-card">
       <div class="filter-controls">
         <div class="search-wrap">
           <input id="searchInput" type="search" placeholder="Buscar por título, programa, canal YT ou ID...">
         </div>
-        <input id="addProgramaFilter" type="text" class="prog-filter-input" placeholder="+ Programa" autocomplete="off" aria-label="Filtrar por Programa">
         <select id="addCanalFilter" aria-label="Filtrar por Emissora">
           <option value="">+ Emissora</option>
         </select>
@@ -77,19 +82,21 @@
           <option value="no-kids">Sem Kids</option>
           <option value="no-musica">Sem Música</option>
         </select>
+        <input id="addProgramaFilter" type="text" class="prog-filter-input" placeholder="+ Programa" autocomplete="off" aria-label="Filtrar por Programa">
+        <button type="button" class="btn btn-sec" id="btnDeadCheck" title="Verificar no YouTube quais vídeos estão indisponíveis">Checar links mortos</button>
+        <button type="button" class="btn btn-sec btn-dead-filter" id="btnDeadOnly" hidden>Indisponíveis (0)</button>
         <button type="button" class="btn btn-sec" id="btnClearFilters" hidden>Limpar filtros</button>
       </div>
 
+      <div class="dead-progress" id="deadCheckBanner" hidden></div>
       <div class="pills-row" id="activePills" hidden></div>
     </section>
 
-    <!-- Banner de seleção total filtrada -->
     <div class="select-all-banner" id="selectAllBanner" hidden>
       <span id="selectAllText"></span>
       <button type="button" class="btn-link" id="btnSelectAllFiltered">Selecionar todos os resultados filtrados</button>
     </div>
 
-    <!-- Tabela de vídeos (scroll interno com thead sticky) -->
     <section class="card table-card">
       <div class="table-wrap">
         <table id="videosTable">
@@ -132,13 +139,203 @@
     </section>
   </main>
 
-  <!-- Barra flutuante de ações em lote -->
+  <!-- ABA 2: FONTES -->
+  <main class="container tab-pane" id="tabFontes" hidden>
+    <section class="card filter-card">
+      <div class="fontes-toolbar">
+        <div class="fontes-auto">
+          <label class="inline-chk">
+            <input type="checkbox" id="chkAutoSync">
+            <strong>Sync Automático</strong>
+          </label>
+          <select id="selSyncInterval" aria-label="Frequência do Sync Automático">
+            <option value="12">A cada 12h</option>
+            <option value="24" selected>Diário (24h)</option>
+            <option value="168">Semanal (7 dias)</option>
+          </select>
+          <span class="muted-text" id="lastSyncInfo">Último sync: nunca</span>
+        </div>
+        <div class="fontes-actions">
+          <button type="button" class="btn btn-sec" id="btnSyncAll">↻ Sincronizar Todas</button>
+          <button type="button" class="btn btn-pri" id="btnNewSource">+ Nova Fonte</button>
+        </div>
+      </div>
+      <div class="dead-progress" id="syncStatusBanner" hidden></div>
+    </section>
+
+    <section class="card table-card">
+      <div class="table-wrap">
+        <table id="fontesTable">
+          <thead>
+            <tr>
+              <th>Ativo</th>
+              <th>Nome / URL</th>
+              <th>Padrões Sugeridos</th>
+              <th>1ª Sync</th>
+              <th>Último Sync</th>
+              <th class="col-actions">Ações</th>
+            </tr>
+          </thead>
+          <tbody id="fontesBody">
+            <tr><td colspan="6" class="empty-cell">Carregando fontes...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <!-- ABA 3: REVISÃO -->
+  <main class="container tab-pane" id="tabRevisao" hidden>
+    <section class="card filter-card">
+      <div class="filter-controls">
+        <div class="subtabs">
+          <button type="button" class="btn btn-pri btn-sm" id="btnRevPending">Pendentes (0)</button>
+          <button type="button" class="btn btn-sec btn-sm" id="btnRevIgnored">Ignorados (0)</button>
+        </div>
+        <div class="search-wrap">
+          <input id="revSearch" type="search" placeholder="Filtrar na fila por título, canal YT ou fonte...">
+        </div>
+        <select id="revCanalFilter" aria-label="Filtrar revisão por Emissora">
+          <option value="">Todas emissoras</option>
+        </select>
+      </div>
+    </section>
+
+    <section class="card table-card">
+      <div class="table-wrap">
+        <table id="revTable">
+          <thead>
+            <tr>
+              <th class="col-check"><input type="checkbox" id="chkRevPage" title="Selecionar página"></th>
+              <th>Vídeo / Fonte</th>
+              <th>Emissora</th>
+              <th>Dia</th>
+              <th>Programa</th>
+              <th>Horários</th>
+              <th>Tags</th>
+              <th class="col-actions">Ações</th>
+            </tr>
+          </thead>
+          <tbody id="revBody">
+            <tr><td colspan="8" class="empty-cell">Carregando fila de revisão...</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="pagination-bar">
+        <div class="page-info" id="revPageInfo">0 itens</div>
+        <div class="page-controls">
+          <button type="button" class="btn btn-sec" id="btnRevPrev">← Anterior</button>
+          <span id="revPageIndicator">1 / 1</span>
+          <button type="button" class="btn btn-sec" id="btnRevNext">Próxima →</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Barra flutuante de ações em lote (Grade) -->
   <div class="bulk-bar" id="bulkBar" hidden>
     <span class="bulk-count" id="bulkCount">0 selecionados</span>
     <div class="bulk-actions">
       <button type="button" class="btn btn-pri" id="btnBulkEdit">Alterar em Lote</button>
       <button type="button" class="btn btn-danger" id="btnBulkDelete">Excluir Selecionados</button>
       <button type="button" class="btn btn-sec" id="btnClearSelection">Limpar seleção</button>
+    </div>
+  </div>
+
+  <!-- Barra flutuante de ações em lote (Revisão) -->
+  <div class="bulk-bar" id="revBulkBar" hidden>
+    <span class="bulk-count" id="revBulkCount">0 selecionados</span>
+    <div class="bulk-actions" id="revBulkPendingBtns">
+      <button type="button" class="btn btn-pri" id="btnRevBulkApprove">✓ Aprovar Selecionados</button>
+      <button type="button" class="btn btn-sec" id="btnRevBulkIgnore">✕ Ignorar Selecionados</button>
+      <button type="button" class="btn btn-sec" id="btnRevClearSel">Limpar seleção</button>
+    </div>
+    <div class="bulk-actions" id="revBulkIgnoredBtns" hidden>
+      <button type="button" class="btn btn-pri" id="btnRevBulkRestore">↩ Restaurar Selecionados</button>
+      <button type="button" class="btn btn-danger" id="btnRevBulkDelPerm">🗑 Excluir Definitivamente</button>
+      <button type="button" class="btn btn-sec" id="btnRevClearSelIg">Limpar seleção</button>
+    </div>
+  </div>
+
+  <!-- Modal Nova / Editar Fonte -->
+  <div class="modal-backdrop" id="sourceModal" hidden>
+    <div class="modal" role="dialog" aria-modal="true">
+      <div class="modal-head">
+        <h3 id="sourceModalTitle">Nova Fonte</h3>
+        <button type="button" class="btn-icon" data-close="sourceModal">✕</button>
+      </div>
+      <form id="sourceForm" class="edit-form">
+        <div class="field">
+          <label for="srcUrl">URL do Canal ou Playlist do YouTube</label>
+          <input id="srcUrl" type="text" placeholder="https://www.youtube.com/channel/UC... ou playlist?list=..." required>
+        </div>
+        <div class="edit-grid-2">
+          <div class="field">
+            <label for="srcName">Nome amigável</label>
+            <input id="srcName" type="text" placeholder="Ex: Canal Nostalgia 90">
+          </div>
+          <div class="field">
+            <label for="srcFirstLimit">Limite na 1ª sincronia</label>
+            <select id="srcFirstLimit">
+              <option value="0">Tudo (sem limite)</option>
+              <option value="100" selected>Últimos 100 vídeos</option>
+              <option value="50">Últimos 50 vídeos</option>
+              <option value="30">Últimos 30 vídeos</option>
+            </select>
+          </div>
+        </div>
+        <div class="edit-grid-2">
+          <div class="field">
+            <label for="srcCanal">Emissora sugerida</label>
+            <select id="srcCanal"></select>
+          </div>
+          <div class="field">
+            <label for="srcDia">Dia sugerido</label>
+            <select id="srcDia">
+              <option value="TODOS">TODOS</option>
+              <option value="SEMANA">SEMANA</option>
+              <option value="SEG_A_SAB">SEG_A_SAB</option>
+              <option value="SAB|DOM">SAB|DOM</option>
+              <option value="DOM">DOM</option>
+              <option value="SEG">SEG</option>
+              <option value="TER">TER</option>
+              <option value="QUA">QUA</option>
+              <option value="QUI">QUI</option>
+              <option value="SEX">SEX</option>
+              <option value="SAB">SAB</option>
+            </select>
+          </div>
+        </div>
+        <div class="edit-row">
+          <label>Horários sugeridos</label>
+          <div class="checks" id="srcHorarios">
+            <label><input type="checkbox" value="MANHA" checked> Manhã</label>
+            <label><input type="checkbox" value="TARDE" checked> Tarde</label>
+            <label><input type="checkbox" value="NOITE" checked> Noite</label>
+            <label><input type="checkbox" value="MADRUGADA"> Madrugada</label>
+          </div>
+        </div>
+        <div class="edit-row">
+          <label for="srcShow">Programa sugerido (opcional)</label>
+          <input id="srcShow" type="text" autocomplete="off" placeholder="Nome do programa">
+        </div>
+        <div class="edit-row">
+          <label>Flags sugeridas</label>
+          <div class="checks">
+            <label><input type="checkbox" id="srcKids"> É Kids</label>
+            <label><input type="checkbox" id="srcMusica"> É Música</label>
+          </div>
+        </div>
+        <div class="field">
+          <label for="srcRules">Regras por palavra-chave no título (opcional — uma por linha: palavra => EMISSORA | Programa)</label>
+          <textarea id="srcRules" rows="2" placeholder="chaves => SBT | Chaves&#10;castelo => CULTURA | Castelo Rá-Tim-Bum"></textarea>
+        </div>
+        <div class="modal-foot">
+          <button type="button" class="btn btn-sec" data-close="sourceModal">Cancelar</button>
+          <button type="submit" class="btn btn-pri" id="btnSaveSource">Salvar fonte</button>
+        </div>
+      </form>
     </div>
   </div>
 
@@ -184,7 +381,6 @@
         <button type="button" class="btn-icon" data-close="importModal">✕</button>
       </div>
 
-      <!-- Etapa 1: Links -->
       <div id="impStep1">
         <div class="field">
           <label for="importUrls">Links de vídeos, playlists ou IDs do YouTube (um por linha)</label>
@@ -197,7 +393,6 @@
         </div>
       </div>
 
-      <!-- Etapa 2: Revisão e Preenchimento -->
       <div id="impStep2" hidden>
         <div class="imp-summary-bar">
           <span id="impSummaryText"></span>
@@ -294,7 +489,6 @@
             <label for="editCanal">Emissora</label>
             <select id="editCanal"></select>
           </div>
-
           <div class="edit-row">
             <label for="editDia">Dia</label>
             <select id="editDia">
@@ -364,5 +558,6 @@
   <div class="ac-menu" id="acMenu" hidden></div>
 
   <script src="/lista/app.js"></script>
+  <script src="/lista/fontes.js"></script>
 </body>
 </html>

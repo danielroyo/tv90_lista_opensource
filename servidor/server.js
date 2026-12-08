@@ -17,6 +17,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { spawn } = require('child_process');
 const { WebSocketServer } = require('ws');
+const { createFontesManager } = require('./fontes');
 
 const PORT = +process.env.PORT || 8090;
 const SITE_DIR = path.resolve(process.env.SITE_DIR || path.join(__dirname, '..'));
@@ -33,6 +34,71 @@ const MIME = {
 };
 
 const log = (...a) => console.log(new Date().toISOString(), ...a);
+
+function addVideosToLista(items) {
+  const chByName = new Map((listaData.channels || []).map(c => [c.canal, c]));
+  const idsByCh = new Map();
+  for (const ch of (listaData.channels || [])) {
+    idsByCh.set(ch.canal, new Set((ch.videos || []).map(v => v.id)));
+  }
+
+  const added = [];
+  const skipped = [];
+
+  for (const it of items) {
+    const vid = String(it.id || '').trim();
+    if (!/^[A-Za-z0-9_-]{11}$/.test(vid)) continue;
+    const canal = String(it.canal || 'SBT').trim() || 'SBT';
+    const numero = CANAL_NUM_MAP.has(canal) ? CANAL_NUM_MAP.get(canal) : null;
+    let targetCh = chByName.get(canal);
+    if (!targetCh) {
+      targetCh = { canal, numero, videos: [] };
+      listaData.channels.push(targetCh);
+      chByName.set(canal, targetCh);
+      idsByCh.set(canal, new Set());
+    }
+    const idSet = idsByCh.get(canal);
+    if (idSet.has(vid)) {
+      skipped.push({ id: vid, canal, title: it.title || vid });
+      continue;
+    }
+    const dur = Number(it.duration) || 0;
+    const horarios = Array.isArray(it.horarios) && it.horarios.length ? it.horarios.map(String) : ['MANHA', 'TARDE', 'NOITE'];
+    const videoObj = {
+      id: vid,
+      title: String(it.title || vid),
+      duration: dur,
+      duration_string: formatDuration(dur) || it.duration_string || '',
+      upload_date: String(it.upload_date || ''),
+      upload_date_iso: String(it.upload_date_iso || ''),
+      channel: String(it.channel || ''),
+      channel_id: String(it.channel_id || ''),
+      url: String(it.url || `https://www.youtube.com/watch?v=${vid}`),
+      dia: String(it.dia || 'TODOS').trim() || 'TODOS',
+      horarios,
+      kids: !!it.kids,
+      musica: !!it.musica,
+      playlist: it.playlist === 'yes' ? 'yes' : 'no',
+      show_name: String(it.show_name || '').trim(),
+      tv90_channel: canal,
+      tv90_channel_number: targetCh.numero ?? null
+    };
+    targetCh.videos.push(videoObj);
+    idSet.add(vid);
+    added.push({ id: vid, canal, title: videoObj.title });
+  }
+  if (added.length) salvarLista();
+  return { added, skipped };
+}
+
+const fontesMgr = createFontesManager({
+  dataDir: path.dirname(LIST_FILE),
+  getListaData: () => listaData,
+  addVideosToLista,
+  runYtDlp,
+  formatDuration,
+  log
+});
 
 // ---------------------------------------------------------------- salas
 // sala = { t, k, code, ip, criada, uso, st, tv: ws|null, cels: Set<ws> }
@@ -194,9 +260,11 @@ function parseImportUrls(input) {
   return out;
 }
 
-function runYtDlp(url) {
+function runYtDlp(url, maxItems = 0) {
   return new Promise((resolve, reject) => {
-    const args = ['--flat-playlist', '--dump-json', '--no-warnings', '--ignore-errors', url];
+    const args = ['--flat-playlist', '--dump-json', '--no-warnings', '--ignore-errors'];
+    if (maxItems > 0) args.push('--playlist-end', String(maxItems));
+    args.push(url);
     const child = spawn('yt-dlp', args, { stdio: ['ignore', 'pipe', 'pipe'] });
     let stdout = '';
     let stderr = '';
@@ -334,6 +402,9 @@ async function rota(req, res) {
     return res.end(req.method === 'HEAD' ? undefined : listaJsBuf);
   }
   if (p === '/lista' || p === '/lista/') return arquivo(res, req, path.join(SITE_DIR, 'lista', 'index.html'));
+  if (p.startsWith('/api/fontes') || p.startsWith('/api/review') || p === '/api/lista/dead-check') {
+    return fontesMgr.handleApi(req, res, p, u, { json, lerCorpo });
+  }
   if (p.startsWith('/api/lista')) {
     if (p === '/api/lista' && req.method === 'GET') {
       const items = [];
@@ -559,59 +630,7 @@ async function rota(req, res) {
       try { d = JSON.parse(corpo || '{}') || {}; } catch (e) { return json(res, 400, { ok: false, erro: 'JSON inválido' }); }
       const items = Array.isArray(d.items) ? d.items : [];
       if (!items.length) return json(res, 400, { ok: false, erro: 'Nenhum vídeo selecionado para adicionar' });
-
-      const chByName = new Map((listaData.channels || []).map(c => [c.canal, c]));
-      const idsByCh = new Map();
-      for (const ch of (listaData.channels || [])) {
-        idsByCh.set(ch.canal, new Set((ch.videos || []).map(v => v.id)));
-      }
-
-      const added = [];
-      const skipped = [];
-
-      for (const it of items) {
-        const vid = String(it.id || '').trim();
-        if (!/^[A-Za-z0-9_-]{11}$/.test(vid)) continue;
-        const canal = String(it.canal || 'SBT').trim() || 'SBT';
-        const numero = CANAL_NUM_MAP.has(canal) ? CANAL_NUM_MAP.get(canal) : null;
-        let targetCh = chByName.get(canal);
-        if (!targetCh) {
-          targetCh = { canal, numero, videos: [] };
-          listaData.channels.push(targetCh);
-          chByName.set(canal, targetCh);
-          idsByCh.set(canal, new Set());
-        }
-        const idSet = idsByCh.get(canal);
-        if (idSet.has(vid)) {
-          skipped.push({ id: vid, canal, title: it.title || vid });
-          continue;
-        }
-        const dur = Number(it.duration) || 0;
-        const horarios = Array.isArray(it.horarios) && it.horarios.length ? it.horarios.map(String) : ['MANHA', 'TARDE', 'NOITE'];
-        const videoObj = {
-          id: vid,
-          title: String(it.title || vid),
-          duration: dur,
-          duration_string: formatDuration(dur) || it.duration_string || '',
-          upload_date: String(it.upload_date || ''),
-          upload_date_iso: String(it.upload_date_iso || ''),
-          channel: String(it.channel || ''),
-          channel_id: String(it.channel_id || ''),
-          url: String(it.url || `https://www.youtube.com/watch?v=${vid}`),
-          dia: String(it.dia || 'TODOS').trim() || 'TODOS',
-          horarios,
-          kids: !!it.kids,
-          musica: !!it.musica,
-          playlist: it.playlist === 'yes' ? 'yes' : 'no',
-          show_name: String(it.show_name || '').trim(),
-          tv90_channel: canal,
-          tv90_channel_number: targetCh.numero ?? null
-        };
-        targetCh.videos.push(videoObj);
-        idSet.add(vid);
-        added.push({ id: vid, canal, title: videoObj.title });
-      }
-      if (added.length) salvarLista();
+      const { added, skipped } = addVideosToLista(items);
       return json(res, 200, { ok: true, added, skipped });
     }
     if (p === '/api/lista/import' && req.method === 'POST') {

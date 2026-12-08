@@ -13,7 +13,9 @@ const state = {
     horarios: [],
     flags: [],
     programas: [],
+    deadOnly: false,
   },
+  deadIds: new Set(),
   sort: { key: 'canal', dir: 'asc' },
   page: 1,
   pageSize: 50,
@@ -151,6 +153,7 @@ async function fetchCatalog() {
   state.items = j.items || [];
   state.channels = j.channels || [];
   $('statsText').textContent = `${j.total || 0} vídeos · ${(j.channels || []).length} emissoras`;
+  if ($('tabBadgeGrade')) $('tabBadgeGrade').textContent = j.total || 0;
   populateChannelSelects();
   updateProgramasList();
   applyFiltersAndSort();
@@ -204,6 +207,7 @@ function applyFiltersAndSort() {
     if (horarios.length && !horarios.some((h) => (it.horarios || []).includes(h))) return false;
     if (flags.length && !flags.some((fl) => flagMatches(it, fl))) return false;
     if (programas.length && !programas.includes(String(it.show_name || '').trim())) return false;
+    if (state.filters.deadOnly && !state.deadIds.has(it.id)) return false;
     return true;
   });
 
@@ -250,7 +254,7 @@ function renderPills() {
 
   wrap.innerHTML = pills.join('');
   wrap.hidden = pills.length === 0;
-  $('btnClearFilters').hidden = pills.length === 0 && !state.filters.search.trim();
+  $('btnClearFilters').hidden = pills.length === 0 && !state.filters.search.trim() && !state.filters.deadOnly;
 }
 
 function renderSortHeaders() {
@@ -295,10 +299,11 @@ function renderTable() {
     const hrs = (it.horarios || []).map(h => `<span class="badge ${horarioClass(h)}">${esc(h)}</span>`).join('');
     const flags = (it.kids ? '<span class="badge badge-kids">KIDS</span>' : '')
                 + (it.musica ? '<span class="badge badge-mus">MÚSICA</span>' : '');
+    const offBadge = state.deadIds.has(it.id) ? ' <span class="badge badge-dup">OFFLINE</span>' : '';
     return `<tr class="${chk ? 'selected' : ''}" data-key="${esc(it.key)}">
       <td class="col-check"><input type="checkbox" class="row-chk" ${chk ? 'checked' : ''}></td>
       <td class="title-cell">
-        <div>${esc(it.title || it.id)}</div>
+        <div>${esc(it.title || it.id)}${offBadge}</div>
         <div class="title-sub">${esc(it.id)}</div>
       </td>
       <td>${esc(it.show_name || '—')}</td>
@@ -747,9 +752,56 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   $('btnClearFilters').addEventListener('click', () => {
-    state.filters = { search: '', canais: [], dias: [], horarios: [], flags: [], programas: [] };
+    state.filters = { search: '', canais: [], dias: [], horarios: [], flags: [], programas: [], deadOnly: false };
     $('searchInput').value = '';
     $('addProgramaFilter').value = '';
+    if ($('btnDeadOnly')) $('btnDeadOnly').classList.remove('active');
+    state.page = 1;
+    applyFiltersAndSort();
+  });
+
+  // Checar links mortos
+  let deadPollTimer = null;
+  function renderDeadStatus(st) {
+    state.deadIds = new Set(st.deadIds || []);
+    const btnOnly = $('btnDeadOnly');
+    if (st.deadCount > 0 || state.deadIds.size > 0) {
+      btnOnly.hidden = false;
+      btnOnly.textContent = `Indisponíveis (${state.deadIds.size})`;
+    } else {
+      btnOnly.hidden = true;
+    }
+    const banner = $('deadCheckBanner');
+    if (st.running) {
+      banner.hidden = false;
+      banner.textContent = `Verificando links no YouTube: ${st.checked} / ${st.total} · ${st.deadCount} indisponível(is) até agora...`;
+      $('btnDeadCheck').disabled = true;
+    } else {
+      $('btnDeadCheck').disabled = false;
+      if (st.checkedAt) {
+        banner.hidden = false;
+        banner.textContent = `Última checagem: ${st.deadIds.length} link(s) indisponível(is) de ${st.total || state.items.length}. Nenhum vídeo foi apagado automaticamente.`;
+      }
+    }
+    applyFiltersAndSort();
+  }
+  async function pollDeadCheck() {
+    try {
+      const r = await fetch('/api/lista/dead-check', { cache: 'no-store' });
+      const st = await r.json();
+      renderDeadStatus(st);
+      if (!st.running && deadPollTimer) { clearInterval(deadPollTimer); deadPollTimer = null; }
+    } catch (e) {}
+  }
+  pollDeadCheck();
+  $('btnDeadCheck').addEventListener('click', async () => {
+    await fetch('/api/lista/dead-check', { method: 'POST' });
+    await pollDeadCheck();
+    if (!deadPollTimer) deadPollTimer = setInterval(pollDeadCheck, 1500);
+  });
+  $('btnDeadOnly').addEventListener('click', () => {
+    state.filters.deadOnly = !state.filters.deadOnly;
+    $('btnDeadOnly').classList.toggle('active', state.filters.deadOnly);
     state.page = 1;
     applyFiltersAndSort();
   });
@@ -896,9 +948,35 @@ document.addEventListener('DOMContentLoaded', () => {
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       if (!expMenu.hidden) { expMenu.hidden = true; expBtn.setAttribute('aria-expanded', 'false'); }
-      ['fileImportModal', 'importModal', 'previewModal', 'editModal', 'deleteModal'].forEach(id => {
+      ['sourceModal', 'fileImportModal', 'importModal', 'previewModal', 'editModal', 'deleteModal'].forEach(id => {
         if (!$(id).hidden) closeModal(id);
       });
     }
   });
 });
+
+window.TV90_MGR = {
+  esc,
+  canalClass,
+  horarioClass,
+  diaClass,
+  openPreview,
+  openModal,
+  closeModal,
+  attachAutocomplete,
+  getProgramas: () => state.programas,
+  getChannels: () => state.channels,
+  refreshCatalog: fetchCatalog,
+  confirmDelete(message, onConfirm) {
+    $('deleteMessage').textContent = message;
+    const btn = $('btnConfirmDelete');
+    const clone = btn.cloneNode(true);
+    btn.parentNode.replaceChild(clone, btn);
+    clone.addEventListener('click', async () => {
+      clone.disabled = true;
+      try { await onConfirm(); closeModal('deleteModal'); }
+      finally { clone.disabled = false; }
+    });
+    openModal('deleteModal');
+  }
+};
