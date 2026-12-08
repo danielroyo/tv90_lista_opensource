@@ -55,7 +55,26 @@ Para rodar num servidor caseiro (ou em qualquer máquina com [Docker](https://do
 docker compose up -d --build
 ```
 
-O site fica em `http://IP-DO-COMPUTADOR:8090`. Para usar outra porta, troque o lado esquerdo de `"8090:8090"` no `docker-compose.yml`. As TVs pareadas ficam no volume `tv90-dados`, então o código de cada TV continua o mesmo depois de reiniciar o container. Para atualizar depois de um `git pull`, rode o mesmo comando de novo.
+O site fica em `http://IP-DO-COMPUTADOR:8090` (e o gerenciador de lista em `http://IP-DO-COMPUTADOR:8090/lista/`). Para usar outra porta, troque o lado esquerdo de `"8090:8090"` no `docker-compose.yml`. As TVs pareadas (`salas.json`), a lista editada (`tv90_lista.json`), fontes e fila de revisão ficam salvos diretamente na pasta local `./data` (mapeada para `/data` no container), permitindo recriar ou apagar o container sem perder alterações. Para atualizar depois de um `git pull`, rode o mesmo comando de novo.
+
+## Modificações deste fork
+
+Sobre a base histórica de [`notafunnyguysudo/tv90_lista_opensource`](https://github.com/notafunnyguysudo/tv90_lista_opensource), o servidor Docker e controle remoto de [`KsmKayk/tv90_lista_opensource`](https://github.com/KsmKayk/tv90_lista_opensource) e ideias/acervo inicial de fontes de [`tvsaudadeseternas/tvsaudadeseternas.github.io`](https://github.com/tvsaudadeseternas/tvsaudadeseternas.github.io), este repositório adiciona um gerenciador completo em **`/lista/`** para manter a programação sem editar arquivos manualmente nem reconstruir o container:
+
+- **Gerenciador de Grade (`/lista/` — aba `Grade Atual`)**:
+  - Tabela com cabeçalho fixo (*sticky*), ordenação por qualquer coluna, paginação e badges coloridos por emissora, dia, horário e flags (`Kids` / `Música`).
+  - Busca textual e filtros multi-valor com *pills* removíveis (Emissora, Dia, Horário, Flag e Programa com *autocomplete*).
+  - **Preview de vídeo** em modal antes de editar ou excluir.
+  - **Edição individual e em lote** com seleção parcial estilo Excel (*indeterminate* / `— Manter atual —`), preservando campos não alterados, além de exclusão em lote com confirmação.
+  - **`+ Adicionar` em 2 etapas** via `yt-dlp` (instalado dentro da imagem Docker): cola vários links ou playlists do YouTube, busca os metadados, detecta duplicados e permite revisar/classificar linha a linha antes de salvar.
+  - **Importar e Exportar (`JSON` / `TSV`)**: exporta a grade atual para backup/compartilhamento e importa arquivos no modo **Mesclar** ou **Substituir**.
+  - **Checador de links mortos**: verifica em lote via `oEmbed` quais vídeos estão indisponíveis/privados (`OFFLINE`) sem apagar nada automaticamente, permitindo filtrar e decidir o que remover.
+- **Fontes Monitoradas (aba `Fontes` · `servidor/fontes.js`)**:
+  - Cadastro de canais e playlists do YouTube com padrão sugerido, limite para a 1ª sincronização, regras opcionais por palavra-chave no título e sincronização **manual** ou **automática agendada** (12h, 24h ou semanal).
+- **Fila de Revisão e Ignorados (aba `Revisão`)**:
+  - Vídeos novos descobertos nas fontes passam por uma fila de revisão antes de entrar no ar, com ações para **Aprovar** direto na grade, **Ignorar**, **Restaurar** ignorados ou **Excluir definitivamente**.
+- **Persistência desacoplada do container (`./data`)**:
+  - `tv90_lista_completa.json` permanece na raiz apenas como *seed* inicial; todas as alterações ao vivo são gravadas em `./data/` (ignorado no `.gitignore`) e servidas dinamicamente em `/tv90_lista_completa.js` assim que a página da TV é atualizada.
 
 ## Sobre o conteúdo e os direitos autorais
 
