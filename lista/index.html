@@ -11,8 +11,6 @@
   <link rel="stylesheet" href="/lista/style.css">
 </head>
 <body>
-  <datalist id="programasList"></datalist>
-
   <header class="topbar">
     <div class="brand">
       <div>
@@ -36,7 +34,8 @@
           <a href="/api/lista/export?fmt=tsv">Exportar TSV</a>
         </div>
       </div>
-      <button type="button" class="btn btn-pri" id="btnOpenImport">+ Importar</button>
+      <button type="button" class="btn btn-sec" id="btnOpenFileImport">Importar</button>
+      <button type="button" class="btn btn-pri" id="btnOpenAdd">+ Adicionar</button>
     </nav>
   </header>
 
@@ -77,6 +76,7 @@
           <option value="no-kids">Sem Kids</option>
           <option value="no-musica">Sem Música</option>
         </select>
+        <input id="addProgramaFilter" type="text" class="prog-filter-input" placeholder="+ Programa" autocomplete="off" aria-label="Filtrar por Programa">
         <button type="button" class="btn btn-sec" id="btnClearFilters" hidden>Limpar filtros</button>
       </div>
 
@@ -142,12 +142,43 @@
     </div>
   </div>
 
-  <!-- Modal Importação em 2 Etapas -->
+  <!-- Modal Importar Arquivo (JSON / TSV) -->
+  <div class="modal-backdrop" id="fileImportModal" hidden>
+    <div class="modal" role="dialog" aria-modal="true">
+      <div class="modal-head">
+        <div>
+          <h3>Importar Lista (JSON / TSV)</h3>
+          <div class="modal-sub">Restaure um backup ou mescle outro arquivo exportado</div>
+        </div>
+        <button type="button" class="btn-icon" data-close="fileImportModal">✕</button>
+      </div>
+      <form id="fileImportForm" class="edit-form">
+        <div class="field">
+          <label for="importFileInput">Arquivo (.json ou .tsv)</label>
+          <input id="importFileInput" type="file" accept=".json,.tsv,application/json,text/tab-separated-values">
+        </div>
+        <div class="edit-row">
+          <label>Modo de importação</label>
+          <div class="checks">
+            <label><input type="radio" name="importMode" value="merge" checked> Mesclar (adiciona só os novos)</label>
+            <label><input type="radio" name="importMode" value="replace"> Substituir lista inteira</label>
+          </div>
+        </div>
+        <div class="import-status" id="fileImportStatus" hidden></div>
+        <div class="modal-foot">
+          <button type="button" class="btn btn-sec" data-close="fileImportModal">Cancelar</button>
+          <button type="submit" class="btn btn-pri" id="btnConfirmFileImport">Importar arquivo</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Adicionar Vídeos/Playlists em 2 Etapas -->
   <div class="modal-backdrop" id="importModal" hidden>
     <div class="modal modal-xl" role="dialog" aria-modal="true">
       <div class="modal-head">
         <div>
-          <h3>Importar Vídeos ou Playlists</h3>
+          <h3>Adicionar Vídeos ou Playlists</h3>
           <div class="modal-sub" id="importSub">Etapa 1 de 2 · Cole os links ou IDs do YouTube para buscar os metadados</div>
         </div>
         <button type="button" class="btn-icon" data-close="importModal">✕</button>
@@ -189,7 +220,7 @@
             <option value="SEX">SEX</option>
             <option value="SAB">SAB</option>
           </select>
-          <input id="impDefShow" type="text" list="programasList" placeholder="Programa padrão...">
+          <input id="impDefShow" type="text" autocomplete="off" placeholder="Programa padrão...">
           <div class="checks" id="impDefHorarios">
             <label><input type="checkbox" value="MANHA" checked> M</label>
             <label><input type="checkbox" value="TARDE" checked> T</label>
@@ -247,7 +278,7 @@
     </div>
   </div>
 
-  <!-- Modal Edição (único ou em lote, sem checkboxes "Alterar?") -->
+  <!-- Modal Edição (único ou em lote) -->
   <div class="modal-backdrop" id="editModal" hidden>
     <div class="modal" role="dialog" aria-modal="true">
       <div class="modal-head">
@@ -258,27 +289,29 @@
         <button type="button" class="btn-icon" data-close="editModal">✕</button>
       </div>
       <form id="editForm" class="edit-form">
-        <div class="edit-row">
-          <label for="editCanal">Emissora</label>
-          <select id="editCanal"></select>
-        </div>
+        <div class="edit-grid-2">
+          <div class="edit-row">
+            <label for="editCanal">Emissora</label>
+            <select id="editCanal"></select>
+          </div>
 
-        <div class="edit-row">
-          <label for="editDia">Dia</label>
-          <select id="editDia">
-            <option value="">— Manter atual —</option>
-            <option value="TODOS">TODOS</option>
-            <option value="SEMANA">SEMANA</option>
-            <option value="SEG_A_SAB">SEG_A_SAB</option>
-            <option value="SAB|DOM">SAB|DOM</option>
-            <option value="DOM">DOM</option>
-            <option value="SEG">SEG</option>
-            <option value="TER">TER</option>
-            <option value="QUA">QUA</option>
-            <option value="QUI">QUI</option>
-            <option value="SEX">SEX</option>
-            <option value="SAB">SAB</option>
-          </select>
+          <div class="edit-row">
+            <label for="editDia">Dia</label>
+            <select id="editDia">
+              <option value="">— Manter atual —</option>
+              <option value="TODOS">TODOS</option>
+              <option value="SEMANA">SEMANA</option>
+              <option value="SEG_A_SAB">SEG_A_SAB</option>
+              <option value="SAB|DOM">SAB|DOM</option>
+              <option value="DOM">DOM</option>
+              <option value="SEG">SEG</option>
+              <option value="TER">TER</option>
+              <option value="QUA">QUA</option>
+              <option value="QUI">QUI</option>
+              <option value="SEX">SEX</option>
+              <option value="SAB">SAB</option>
+            </select>
+          </div>
         </div>
 
         <div class="edit-row">
@@ -293,12 +326,15 @@
 
         <div class="edit-row">
           <label for="editShow">Programa</label>
-          <input id="editShow" type="text" list="programasList" placeholder="Nome do programa">
+          <input id="editShow" type="text" autocomplete="off" placeholder="Nome do programa">
         </div>
 
-        <div class="edit-row two-cols">
-          <label class="inline-chk"><input type="checkbox" id="editKids"> É Kids</label>
-          <label class="inline-chk"><input type="checkbox" id="editMusica"> É Música</label>
+        <div class="edit-row">
+          <label>Flags</label>
+          <div class="checks">
+            <label><input type="checkbox" id="editKids"> É Kids</label>
+            <label><input type="checkbox" id="editMusica"> É Música</label>
+          </div>
         </div>
 
         <div class="modal-foot">
@@ -323,6 +359,9 @@
       </div>
     </div>
   </div>
+
+  <!-- Menu flutuante compartilhado para Autocomplete -->
+  <div class="ac-menu" id="acMenu" hidden></div>
 
   <script src="/lista/app.js"></script>
 </body>

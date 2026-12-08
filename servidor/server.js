@@ -394,6 +394,113 @@ async function rota(req, res) {
       });
       return res.end(buf);
     }
+    if (p === '/api/lista/import-file' && req.method === 'POST') {
+      const corpo = await lerCorpo(req, 15 * 1024 * 1024);
+      let d = {};
+      try { d = JSON.parse(corpo || '{}') || {}; } catch (e) { return json(res, 400, { ok: false, erro: 'JSON inválido' }); }
+      const fmt = String(d.format || 'json').toLowerCase();
+      const mode = d.mode === 'replace' ? 'replace' : 'merge';
+      const content = String(d.content || '');
+      if (!content.trim()) return json(res, 400, { ok: false, erro: 'Arquivo vazio' });
+
+      let importedChannels = [];
+      try {
+        if (fmt === 'json') {
+          const parsed = JSON.parse(content);
+          if (!parsed || !Array.isArray(parsed.channels)) throw new Error('Estrutura JSON inválida (esperado { channels: [...] })');
+          importedChannels = parsed.channels;
+        } else if (fmt === 'tsv') {
+          const lines = content.split(/\r?\n/).filter(l => l.trim().length > 0);
+          if (lines.length < 2) throw new Error('TSV sem linhas de dados');
+          const header = lines[0].split('\t').map(h => h.trim());
+          const idxOf = (name) => header.indexOf(name);
+          const iId = idxOf('id');
+          if (iId < 0) throw new Error('Coluna "id" não encontrada no TSV');
+          const chMap = new Map();
+          const legacyCanalMap = { 'TV Globo': 'GLOBO', 'TV Cultura': 'CULTURA', 'TV Record': 'RECORD', 'TV Manchete': 'MANCHETE', 'TV Bandeirantes': 'BAND' };
+          for (let i = 1; i < lines.length; i++) {
+            const cols = lines[i].split('\t');
+            const get = (colName) => { const idx = idxOf(colName); return idx >= 0 && idx < cols.length ? cols[idx].trim() : ''; };
+            const vid = get('id');
+            if (!vid) continue;
+            const rawCh = get('tv90_channel') || 'SBT';
+            const parts = rawCh.split('|');
+            const rawName = parts[0].trim();
+            const canal = legacyCanalMap[rawName] || rawName || 'SBT';
+            const numRaw = parts.length > 1 ? parts[1].trim() : get('tv90_channel_number');
+            const numero = numRaw !== '' && !isNaN(Number(numRaw)) ? Number(numRaw) : (CANAL_NUM_MAP.has(canal) ? CANAL_NUM_MAP.get(canal) : null);
+            let hrs = ['MANHA', 'TARDE', 'NOITE'];
+            const hrsRaw = get('horarios');
+            if (hrsRaw) {
+              try { const arr = JSON.parse(hrsRaw); if (Array.isArray(arr) && arr.length) hrs = arr.map(String); } catch (e) {}
+            }
+            const dur = Number(get('duration')) || 0;
+            const vObj = {
+              id: vid,
+              title: get('title') || vid,
+              duration: dur,
+              duration_string: formatDuration(dur) || get('duration_string'),
+              upload_date: get('upload_date'),
+              upload_date_iso: get('upload_date_iso'),
+              channel: get('channel'),
+              channel_id: get('channel_id'),
+              url: get('url') || `https://www.youtube.com/watch?v=${vid}`,
+              dia: get('dia') || 'TODOS',
+              horarios: hrs,
+              kids: get('kids').toLowerCase() === 'true',
+              musica: get('musica').toLowerCase() === 'true',
+              playlist: get('playlist') || 'no',
+              show_name: get('show_name'),
+              tv90_channel: canal,
+              tv90_channel_number: numero
+            };
+            if (!chMap.has(canal)) chMap.set(canal, { canal, numero, videos: [] });
+            chMap.get(canal).videos.push(vObj);
+          }
+          importedChannels = [...chMap.values()];
+        } else {
+          return json(res, 400, { ok: false, erro: 'Formato não suportado (use json ou tsv)' });
+        }
+      } catch (err) {
+        return json(res, 400, { ok: false, erro: err.message || 'Erro ao ler arquivo' });
+      }
+
+      if (mode === 'replace') {
+        listaData.channels = importedChannels.map(c => ({
+          canal: String(c.canal || 'UNKNOWN'),
+          numero: c.numero ?? (CANAL_NUM_MAP.has(c.canal) ? CANAL_NUM_MAP.get(c.canal) : null),
+          videos: Array.isArray(c.videos) ? c.videos : []
+        }));
+        salvarLista();
+        return json(res, 200, { ok: true, mode: 'replace', total: listaData.total_videos });
+      }
+
+      const chByName = new Map((listaData.channels || []).map(c => [c.canal, c]));
+      const idsByCh = new Map();
+      for (const ch of (listaData.channels || [])) idsByCh.set(ch.canal, new Set((ch.videos || []).map(v => v.id)));
+      let added = 0, skipped = 0;
+      for (const c of importedChannels) {
+        const canal = String(c.canal || 'UNKNOWN');
+        const numero = c.numero ?? (CANAL_NUM_MAP.has(canal) ? CANAL_NUM_MAP.get(canal) : null);
+        let target = chByName.get(canal);
+        if (!target) {
+          target = { canal, numero, videos: [] };
+          listaData.channels.push(target);
+          chByName.set(canal, target);
+          idsByCh.set(canal, new Set());
+        }
+        const idSet = idsByCh.get(canal);
+        for (const v of (Array.isArray(c.videos) ? c.videos : [])) {
+          if (!v || !v.id) continue;
+          if (idSet.has(v.id)) { skipped++; continue; }
+          target.videos.push(v);
+          idSet.add(v.id);
+          added++;
+        }
+      }
+      if (added) salvarLista();
+      return json(res, 200, { ok: true, mode: 'merge', added, skipped, total: listaData.total_videos });
+    }
     if (p === '/api/lista/probe' && req.method === 'POST') {
       const corpo = await lerCorpo(req, 2 * 1024 * 1024);
       let d = {};

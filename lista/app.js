@@ -3,6 +3,7 @@
 const state = {
   items: [],
   channels: [],
+  programas: [],
   filtered: [],
   selected: new Set(),
   filters: {
@@ -11,6 +12,7 @@ const state = {
     dias: [],
     horarios: [],
     flags: [],
+    programas: [],
   },
   sort: { key: 'canal', dir: 'asc' },
   page: 1,
@@ -26,6 +28,10 @@ function esc(s) {
   return String(s || '').replace(/[&<>"']/g, (c) => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
   }[c]));
+}
+
+function normStr(s) {
+  return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 }
 
 function canalClass(canal) {
@@ -58,6 +64,87 @@ function diaClass(d) {
   return 'dia-unico';
 }
 
+function flagPillClass(f) {
+  if (f === 'kids') return 'badge-kids';
+  if (f === 'musica') return 'badge-mus';
+  return 'ch-default';
+}
+
+// Custom compact autocomplete anchored directly below the active input
+let acTarget = null;
+let acItems = [];
+let acIdx = -1;
+let acOnPick = null;
+
+function hideAc() {
+  const menu = $('acMenu');
+  if (menu) { menu.hidden = true; menu.innerHTML = ''; }
+  acTarget = null;
+  acItems = [];
+  acIdx = -1;
+  acOnPick = null;
+}
+
+function renderAc(inputEl, options, onPick) {
+  const menu = $('acMenu');
+  const q = normStr(inputEl.value.trim());
+  const matches = options.filter(o => !q || normStr(o).includes(q)).slice(0, 40);
+  if (!matches.length) { hideAc(); return; }
+
+  acTarget = inputEl;
+  acItems = matches;
+  acIdx = -1;
+  acOnPick = onPick;
+
+  const rect = inputEl.getBoundingClientRect();
+  menu.style.left = rect.left + 'px';
+  menu.style.width = Math.max(rect.width, 180) + 'px';
+  const spaceBelow = window.innerHeight - rect.bottom - 10;
+  if (spaceBelow < 160 && rect.top > 200) {
+    menu.style.top = 'auto';
+    menu.style.bottom = (window.innerHeight - rect.top + 4) + 'px';
+  } else {
+    menu.style.bottom = 'auto';
+    menu.style.top = (rect.bottom + 4) + 'px';
+  }
+  menu.innerHTML = matches.map((m, i) => `<div class="ac-item" data-i="${i}">${esc(m)}</div>`).join('');
+  menu.hidden = false;
+}
+
+function attachAutocomplete(inputEl, getOptionsFn, onPickFn) {
+  if (!inputEl || inputEl.dataset.acBound) return;
+  inputEl.dataset.acBound = '1';
+  const show = () => renderAc(inputEl, getOptionsFn(), onPickFn);
+  inputEl.addEventListener('focus', show);
+  inputEl.addEventListener('input', show);
+  inputEl.addEventListener('keydown', (e) => {
+    const menu = $('acMenu');
+    if (menu.hidden || acTarget !== inputEl) return;
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      acIdx = Math.min(acItems.length - 1, acIdx + 1);
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      acIdx = Math.max(0, acIdx - 1);
+    } else if (e.key === 'Enter' && acIdx >= 0) {
+      e.preventDefault();
+      const val = acItems[acIdx];
+      hideAc();
+      onPickFn(val);
+      return;
+    } else if (e.key === 'Escape') {
+      e.stopPropagation();
+      hideAc();
+      return;
+    } else {
+      return;
+    }
+    menu.querySelectorAll('.ac-item').forEach((el, i) => el.classList.toggle('active', i === acIdx));
+    const activeEl = menu.querySelector('.ac-item.active');
+    if (activeEl) activeEl.scrollIntoView({ block: 'nearest' });
+  });
+}
+
 async function fetchCatalog() {
   const r = await fetch('/api/lista', { cache: 'no-store' });
   const j = await r.json();
@@ -65,7 +152,7 @@ async function fetchCatalog() {
   state.channels = j.channels || [];
   $('statsText').textContent = `${j.total || 0} vídeos · ${(j.channels || []).length} emissoras`;
   populateChannelSelects();
-  populateProgramasDatalist();
+  updateProgramasList();
   applyFiltersAndSort();
 }
 
@@ -77,14 +164,13 @@ function populateChannelSelects() {
   if ($('impDefCanal').querySelector('option[value="SBT"]')) $('impDefCanal').value = 'SBT';
 }
 
-function populateProgramasDatalist() {
+function updateProgramasList() {
   const set = new Set();
   for (const it of state.items) {
     const s = String(it.show_name || '').trim();
     if (s) set.add(s);
   }
-  const sorted = [...set].sort((a, b) => a.localeCompare(b, 'pt-BR', { sensitivity: 'base' }));
-  $('programasList').innerHTML = sorted.map(s => `<option value="${esc(s)}"></option>`).join('');
+  state.programas = [...set].sort((a, b) => a.localeCompare(b, 'pt-BR', { sensitivity: 'base' }));
 }
 
 function dayMatches(videoDia, filterDia) {
@@ -106,7 +192,7 @@ function flagMatches(item, flag) {
 
 function applyFiltersAndSort() {
   const q = state.filters.search.trim().toLowerCase();
-  const { canais, dias, horarios, flags } = state.filters;
+  const { canais, dias, horarios, flags, programas } = state.filters;
 
   const list = state.items.filter((it) => {
     if (q) {
@@ -117,6 +203,7 @@ function applyFiltersAndSort() {
     if (dias.length && !dias.some((fd) => dayMatches(it.dia, fd))) return false;
     if (horarios.length && !horarios.some((h) => (it.horarios || []).includes(h))) return false;
     if (flags.length && !flags.some((fl) => flagMatches(it, fl))) return false;
+    if (programas.length && !programas.includes(String(it.show_name || '').trim())) return false;
     return true;
   });
 
@@ -151,14 +238,15 @@ function applyFiltersAndSort() {
 function renderPills() {
   const wrap = $('activePills');
   const pills = [];
-  const push = (cat, val, label) => pills.push(
-    `<span class="pill">${esc(label)} <button type="button" data-cat="${cat}" data-val="${esc(val)}" title="Remover filtro">×</button></span>`
+  const push = (cat, val, label, cls) => pills.push(
+    `<span class="pill ${cls}">${esc(label)} <button type="button" data-cat="${cat}" data-val="${esc(val)}" title="Remover filtro">×</button></span>`
   );
-  state.filters.canais.forEach(v => push('canais', v, `Emissora: ${v}`));
-  state.filters.dias.forEach(v => push('dias', v, `Dia: ${v}`));
-  state.filters.horarios.forEach(v => push('horarios', v, `Horário: ${v}`));
+  state.filters.canais.forEach(v => push('canais', v, `Emissora: ${v}`, canalClass(v)));
+  state.filters.dias.forEach(v => push('dias', v, `Dia: ${v}`, diaClass(v)));
+  state.filters.horarios.forEach(v => push('horarios', v, `Horário: ${v}`, horarioClass(v)));
   const flagNames = { kids: 'Kids', musica: 'Música', 'no-kids': 'Sem Kids', 'no-musica': 'Sem Música' };
-  state.filters.flags.forEach(v => push('flags', v, `Flag: ${flagNames[v] || v}`));
+  state.filters.flags.forEach(v => push('flags', v, `Flag: ${flagNames[v] || v}`, flagPillClass(v)));
+  state.filters.programas.forEach(v => push('programas', v, `Programa: ${v}`, 'pill-prog'));
 
   wrap.innerHTML = pills.join('');
   wrap.hidden = pills.length === 0;
@@ -249,6 +337,7 @@ function renderBulkBar() {
 
 function openModal(id) { $(id).hidden = false; }
 function closeModal(id) {
+  hideAc();
   $(id).hidden = true;
   if (id === 'previewModal') $('previewIframe').src = '';
 }
@@ -272,7 +361,6 @@ function openEditModal(keys) {
 
   const uniqueVals = (fn) => [...new Set(selItems.map(fn))];
 
-  // Emissora
   const canais = uniqueVals(x => x.canal);
   const keepCanalOpt = $('editCanal').querySelector('option[value=""]');
   if (keepCanalOpt) keepCanalOpt.hidden = !isMulti;
@@ -284,7 +372,6 @@ function openEditModal(keys) {
     $('editCanal').classList.add('is-keep');
   }
 
-  // Dia
   const dias = uniqueVals(x => x.dia || 'TODOS');
   const keepDiaOpt = $('editDia').querySelector('option[value=""]');
   if (keepDiaOpt) keepDiaOpt.hidden = !isMulti;
@@ -296,7 +383,6 @@ function openEditModal(keys) {
     $('editDia').classList.add('is-keep');
   }
 
-  // Programa (show_name) — placeholder "— Manter atual —" quando misto
   const shows = uniqueVals(x => String(x.show_name || '').trim());
   const showInput = $('editShow');
   if (shows.length === 1) {
@@ -313,7 +399,6 @@ function openEditModal(keys) {
     showInput.classList.add('is-keep');
   }
 
-  // Tri-state estilo Excel para Kids e Música
   const setTri = (el, countTrue) => {
     if (countTrue === selItems.length) { el.checked = true; el.indeterminate = false; }
     else if (countTrue === 0) { el.checked = false; el.indeterminate = false; }
@@ -322,7 +407,6 @@ function openEditModal(keys) {
   setTri($('editKids'), selItems.filter(x => !!x.kids).length);
   setTri($('editMusica'), selItems.filter(x => !!x.musica).length);
 
-  // Tri-state estilo Excel para Horários
   $('editHorarios').querySelectorAll('input').forEach((inp) => {
     const cnt = selItems.filter(x => (x.horarios || []).includes(inp.value)).length;
     setTri(inp, cnt);
@@ -342,7 +426,7 @@ function openDeleteModal(keys) {
   openModal('deleteModal');
 }
 
-// Importação 2 etapas
+// Adicionar links/playlists em 2 etapas
 function resetImportModal() {
   $('impStep1').hidden = false;
   $('impStep2').hidden = true;
@@ -385,7 +469,7 @@ function renderImportReviewTable(entries, errors) {
       </td>
       <td><select class="imp-row-canal">${chOpts}</select></td>
       <td><select class="imp-row-dia">${diaOpts}</select></td>
-      <td><input type="text" class="imp-row-show" list="programasList" value="${esc(defShow)}" placeholder="Programa"></td>
+      <td><input type="text" class="imp-row-show" autocomplete="off" value="${esc(defShow)}" placeholder="Programa"></td>
       <td>
         <div class="imp-mini-checks">
           <label><input type="checkbox" class="imp-row-hr" value="MANHA" ${defHorarios.has('MANHA') ? 'checked' : ''}>M</label>
@@ -406,6 +490,8 @@ function renderImportReviewTable(entries, errors) {
   $('impTableBody').querySelectorAll('tr').forEach((tr) => {
     tr.querySelector('.imp-row-canal').value = defCanal;
     tr.querySelector('.imp-row-dia').value = defDia;
+    const showInp = tr.querySelector('.imp-row-show');
+    attachAutocomplete(showInp, () => state.programas, (val) => { showInp.value = val; });
   });
   $('chkImpAll').checked = entries.some(e => !(e.existingChannels && e.existingChannels.length));
   updateCommitButtonCount();
@@ -413,6 +499,40 @@ function renderImportReviewTable(entries, errors) {
 
 document.addEventListener('DOMContentLoaded', () => {
   fetchCatalog();
+
+  // Autocomplete customizado global
+  $('acMenu').addEventListener('mousedown', (e) => {
+    const item = e.target.closest('.ac-item');
+    if (!item) return;
+    e.preventDefault();
+    const val = acItems[Number(item.dataset.i)];
+    const cb = acOnPick;
+    hideAc();
+    if (cb && val !== undefined) cb(val);
+  });
+  document.addEventListener('mousedown', (e) => {
+    if (acTarget && e.target !== acTarget && !e.target.closest('#acMenu')) hideAc();
+  });
+  document.addEventListener('scroll', (e) => {
+    if (acTarget && e.target !== $('acMenu')) hideAc();
+  }, true);
+
+  attachAutocomplete($('editShow'), () => state.programas, (val) => {
+    $('editShow').value = val;
+    $('editShow').dataset.touched = '1';
+    $('editShow').classList.remove('is-keep');
+  });
+  attachAutocomplete($('impDefShow'), () => state.programas, (val) => {
+    $('impDefShow').value = val;
+  });
+  attachAutocomplete($('addProgramaFilter'), () => state.programas, (val) => {
+    if (val && !state.filters.programas.includes(val)) {
+      state.filters.programas.push(val);
+      state.page = 1;
+      applyFiltersAndSort();
+    }
+    $('addProgramaFilter').value = '';
+  });
 
   // Exportar dropdown
   const expMenu = $('exportMenu');
@@ -427,8 +547,53 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!expMenu.hidden) { expMenu.hidden = true; expBtn.setAttribute('aria-expanded', 'false'); }
   });
 
-  // Import modal 2 etapas
-  $('btnOpenImport').addEventListener('click', () => {
+  // Importar arquivo JSON/TSV
+  $('btnOpenFileImport').addEventListener('click', () => {
+    $('importFileInput').value = '';
+    $('fileImportStatus').hidden = true;
+    openModal('fileImportModal');
+  });
+
+  $('fileImportForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const file = $('importFileInput').files[0];
+    const st = $('fileImportStatus');
+    if (!file) {
+      st.className = 'import-status err';
+      st.hidden = false;
+      st.textContent = 'Selecione um arquivo .json ou .tsv primeiro.';
+      return;
+    }
+    const fmt = file.name.toLowerCase().endsWith('.tsv') ? 'tsv' : 'json';
+    const mode = document.querySelector('input[name="importMode"]:checked').value;
+    const btn = $('btnConfirmFileImport');
+    btn.disabled = true;
+    btn.textContent = 'Importando...';
+    st.className = 'import-status';
+    st.hidden = false;
+    st.textContent = 'Lendo e processando arquivo...';
+    try {
+      const content = await file.text();
+      const r = await fetch('/api/lista/import-file', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ format: fmt, mode, content })
+      });
+      const j = await r.json();
+      if (!r.ok || !j.ok) throw new Error(j.erro || 'Erro ao importar');
+      closeModal('fileImportModal');
+      await fetchCatalog();
+    } catch (err) {
+      st.className = 'import-status err';
+      st.textContent = 'Falha ao importar: ' + err.message;
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Importar arquivo';
+    }
+  });
+
+  // Adicionar links/playlists (2 etapas)
+  $('btnOpenAdd').addEventListener('click', () => {
     resetImportModal();
     openModal('importModal');
     setTimeout(() => $('importUrls').focus(), 40);
@@ -582,8 +747,9 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   $('btnClearFilters').addEventListener('click', () => {
-    state.filters = { search: '', canais: [], dias: [], horarios: [], flags: [] };
+    state.filters = { search: '', canais: [], dias: [], horarios: [], flags: [], programas: [] };
     $('searchInput').value = '';
+    $('addProgramaFilter').value = '';
     state.page = 1;
     applyFiltersAndSort();
   });
@@ -730,7 +896,9 @@ document.addEventListener('DOMContentLoaded', () => {
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       if (!expMenu.hidden) { expMenu.hidden = true; expBtn.setAttribute('aria-expanded', 'false'); }
-      ['importModal', 'previewModal', 'editModal', 'deleteModal'].forEach(id => { if (!$(id).hidden) closeModal(id); });
+      ['fileImportModal', 'importModal', 'previewModal', 'editModal', 'deleteModal'].forEach(id => {
+        if (!$(id).hidden) closeModal(id);
+      });
     }
   });
 });
