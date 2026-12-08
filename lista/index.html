@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TV 90 · Gerenciador de Lista</title>
+  <link rel="icon" href="data:,">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=VT323&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/lista/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div>
+        <h1>TV 90 · GERENCIADOR DE LISTA</h1>
+        <div class="barras" aria-hidden="true">
+          <span style="background:#fff"></span>
+          <span style="background:#ffd840"></span>
+          <span style="background:#30ff30"></span>
+          <span style="background:#30c0ff"></span>
+          <span style="background:#ff3030"></span>
+        </div>
+      </div>
+      <div class="stats" id="statsText">Carregando...</div>
+    </div>
+    <nav class="top-actions">
+      <a class="btn btn-sec" href="/">← Voltar pra TV</a>
+      <a class="btn btn-sec" href="/cast/">Modo TV / QR</a>
+      <a class="btn btn-sec" href="/api/lista/export?fmt=json">Exportar JSON</a>
+      <a class="btn btn-sec" href="/api/lista/export?fmt=tsv">Exportar TSV</a>
+      <button type="button" class="btn btn-pri" id="btnToggleImport">+ Importar Links / Playlist</button>
+    </nav>
+  </header>
+
+  <main class="container">
+    <!-- Painel recolhível de importação -->
+    <section class="card import-card" id="importPanel" hidden>
+      <div class="card-head">
+        <h2>Importar Vídeos ou Playlists do YouTube</h2>
+        <button type="button" class="btn-icon" id="btnCloseImport" title="Fechar">✕</button>
+      </div>
+      <form id="importForm" class="import-grid">
+        <div class="field full">
+          <label for="importUrls">Links ou IDs do YouTube (um por linha — aceita vídeos individuais e playlists)</label>
+          <textarea id="importUrls" rows="5" placeholder="https://www.youtube.com/watch?v=...&#10;https://www.youtube.com/playlist?list=..."></textarea>
+        </div>
+
+        <div class="field">
+          <label for="impCanal">Emissora destino</label>
+          <select id="impCanal"></select>
+        </div>
+
+        <div class="field">
+          <label for="impDia">Dia</label>
+          <select id="impDia">
+            <option value="TODOS">TODOS</option>
+            <option value="SEMANA">SEMANA (Seg-Sex)</option>
+            <option value="SEG_A_SAB">SEG_A_SAB</option>
+            <option value="SAB|DOM">SAB|DOM (Fim de semana)</option>
+            <option value="DOM">DOM</option>
+            <option value="SEG">SEG</option>
+            <option value="TER">TER</option>
+            <option value="QUA">QUA</option>
+            <option value="QUI">QUI</option>
+            <option value="SEX">SEX</option>
+            <option value="SAB">SAB</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="impShow">Programa (opcional)</label>
+          <input id="impShow" type="text" placeholder="Ex: TV Colosso, Chaves...">
+        </div>
+
+        <div class="field">
+          <label>Horários padrão</label>
+          <div class="checks" id="impHorarios">
+            <label><input type="checkbox" value="MANHA" checked> Manhã</label>
+            <label><input type="checkbox" value="TARDE" checked> Tarde</label>
+            <label><input type="checkbox" value="NOITE" checked> Noite</label>
+            <label><input type="checkbox" value="MADRUGADA"> Madrugada</label>
+          </div>
+        </div>
+
+        <div class="field">
+          <label>Tags</label>
+          <div class="checks">
+            <label><input type="checkbox" id="impKids"> Kids</label>
+            <label><input type="checkbox" id="impMusica"> Música</label>
+          </div>
+        </div>
+
+        <div class="field import-submit">
+          <button type="submit" class="btn btn-pri" id="btnImportGo">Baixar metadados e Adicionar</button>
+        </div>
+      </form>
+      <div class="import-status" id="importStatus" hidden></div>
+    </section>
+
+    <!-- Barra de filtros com pills removíveis -->
+    <section class="card filter-card">
+      <div class="filter-controls">
+        <div class="search-wrap">
+          <input id="searchInput" type="search" placeholder="Buscar por título, programa, canal YT ou ID...">
+        </div>
+        <select id="addCanalFilter" aria-label="Filtrar por Emissora">
+          <option value="">+ Emissora</option>
+        </select>
+        <select id="addDiaFilter" aria-label="Filtrar por Dia">
+          <option value="">+ Dia</option>
+          <option value="TODOS">TODOS</option>
+          <option value="SEMANA">SEMANA</option>
+          <option value="SEG_A_SAB">SEG_A_SAB</option>
+          <option value="DOM">DOM</option>
+          <option value="SEG">SEG</option>
+          <option value="TER">TER</option>
+          <option value="QUA">QUA</option>
+          <option value="QUI">QUI</option>
+          <option value="SEX">SEX</option>
+          <option value="SAB">SAB</option>
+        </select>
+        <select id="addHorarioFilter" aria-label="Filtrar por Horário">
+          <option value="">+ Horário</option>
+          <option value="MANHA">MANHÃ</option>
+          <option value="TARDE">TARDE</option>
+          <option value="NOITE">NOITE</option>
+          <option value="MADRUGADA">MADRUGADA</option>
+        </select>
+        <select id="addFlagFilter" aria-label="Filtrar por Flag">
+          <option value="">+ Flag</option>
+          <option value="kids">Kids</option>
+          <option value="musica">Música</option>
+          <option value="no-kids">Sem Kids</option>
+          <option value="no-musica">Sem Música</option>
+        </select>
+        <button type="button" class="btn btn-sec" id="btnClearFilters" hidden>Limpar filtros</button>
+      </div>
+
+      <div class="pills-row" id="activePills" hidden></div>
+    </section>
+
+    <!-- Banner de seleção total filtrada -->
+    <div class="select-all-banner" id="selectAllBanner" hidden>
+      <span id="selectAllText"></span>
+      <button type="button" class="btn-link" id="btnSelectAllFiltered">Selecionar todos os resultados filtrados</button>
+    </div>
+
+    <!-- Tabela de vídeos -->
+    <section class="card table-card">
+      <div class="table-wrap">
+        <table id="videosTable">
+          <thead>
+            <tr>
+              <th class="col-check"><input type="checkbox" id="chkPage" title="Selecionar página"></th>
+              <th class="sortable" data-sort="title">Título <span class="sort-ind"></span></th>
+              <th class="sortable" data-sort="show_name">Programa <span class="sort-ind"></span></th>
+              <th class="sortable" data-sort="canal">Emissora <span class="sort-ind"></span></th>
+              <th class="sortable" data-sort="dia">Dia <span class="sort-ind"></span></th>
+              <th class="sortable" data-sort="horarios">Horários <span class="sort-ind"></span></th>
+              <th class="sortable" data-sort="duration">Duração <span class="sort-ind"></span></th>
+              <th class="sortable" data-sort="channel">Canal YT <span class="sort-ind"></span></th>
+              <th class="sortable" data-sort="flags">Flags <span class="sort-ind"></span></th>
+              <th class="col-actions">Ações</th>
+            </tr>
+          </thead>
+          <tbody id="tableBody">
+            <tr><td colspan="10" class="empty-cell">Carregando catálogo...</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="pagination-bar">
+        <div class="page-info" id="pageInfo">0 resultados</div>
+        <div class="page-controls">
+          <label class="page-size-label">
+            Por página:
+            <select id="pageSizeSelect">
+              <option value="50" selected>50</option>
+              <option value="100">100</option>
+              <option value="200">200</option>
+            </select>
+          </label>
+          <button type="button" class="btn btn-sec" id="btnPrevPage">← Anterior</button>
+          <span id="pageIndicator">1 / 1</span>
+          <button type="button" class="btn btn-sec" id="btnNextPage">Próxima →</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Barra flutuante de ações em lote -->
+  <div class="bulk-bar" id="bulkBar" hidden>
+    <span class="bulk-count" id="bulkCount">0 selecionados</span>
+    <div class="bulk-actions">
+      <button type="button" class="btn btn-pri" id="btnBulkEdit">Alterar em Lote</button>
+      <button type="button" class="btn btn-danger" id="btnBulkDelete">Excluir Selecionados</button>
+      <button type="button" class="btn btn-sec" id="btnClearSelection">Limpar seleção</button>
+    </div>
+  </div>
+
+  <!-- Modal Preview de Vídeo -->
+  <div class="modal-backdrop" id="previewModal" hidden>
+    <div class="modal modal-lg" role="dialog" aria-modal="true">
+      <div class="modal-head">
+        <div>
+          <h3 id="previewTitle">Preview</h3>
+          <div class="modal-sub" id="previewMeta"></div>
+        </div>
+        <button type="button" class="btn-icon" data-close="previewModal">✕</button>
+      </div>
+      <div class="video-frame-wrap">
+        <iframe id="previewIframe" src="" allow="autoplay; encrypted-media" allowfullscreen></iframe>
+      </div>
+      <div class="modal-foot">
+        <a id="previewYtLink" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-sec">Abrir no YouTube ↗</a>
+        <button type="button" class="btn btn-pri" data-close="previewModal">Fechar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Edição (único ou em lote) -->
+  <div class="modal-backdrop" id="editModal" hidden>
+    <div class="modal" role="dialog" aria-modal="true">
+      <div class="modal-head">
+        <h3 id="editModalTitle">Editar</h3>
+        <button type="button" class="btn-icon" data-close="editModal">✕</button>
+      </div>
+      <form id="editForm" class="edit-form">
+        <div class="edit-row">
+          <label class="apply-chk"><input type="checkbox" id="applyCanal" checked> Alterar Emissora</label>
+          <select id="editCanal"></select>
+        </div>
+
+        <div class="edit-row">
+          <label class="apply-chk"><input type="checkbox" id="applyDia" checked> Alterar Dia</label>
+          <select id="editDia">
+            <option value="TODOS">TODOS</option>
+            <option value="SEMANA">SEMANA</option>
+            <option value="SEG_A_SAB">SEG_A_SAB</option>
+            <option value="SAB|DOM">SAB|DOM</option>
+            <option value="DOM">DOM</option>
+            <option value="SEG">SEG</option>
+            <option value="TER">TER</option>
+            <option value="QUA">QUA</option>
+            <option value="QUI">QUI</option>
+            <option value="SEX">SEX</option>
+            <option value="SAB">SAB</option>
+          </select>
+        </div>
+
+        <div class="edit-row">
+          <label class="apply-chk"><input type="checkbox" id="applyHorarios" checked> Alterar Horários</label>
+          <div class="checks" id="editHorarios">
+            <label><input type="checkbox" value="MANHA"> Manhã</label>
+            <label><input type="checkbox" value="TARDE"> Tarde</label>
+            <label><input type="checkbox" value="NOITE"> Noite</label>
+            <label><input type="checkbox" value="MADRUGADA"> Madrugada</label>
+          </div>
+        </div>
+
+        <div class="edit-row">
+          <label class="apply-chk"><input type="checkbox" id="applyShow" checked> Alterar Programa</label>
+          <input id="editShow" type="text" placeholder="Nome do programa">
+        </div>
+
+        <div class="edit-row two-cols">
+          <div>
+            <label class="apply-chk"><input type="checkbox" id="applyKids" checked> Alterar Kids</label>
+            <label class="inline-chk"><input type="checkbox" id="editKids"> É Kids</label>
+          </div>
+          <div>
+            <label class="apply-chk"><input type="checkbox" id="applyMusica" checked> Alterar Música</label>
+            <label class="inline-chk"><input type="checkbox" id="editMusica"> É Música</label>
+          </div>
+        </div>
+
+        <div class="modal-foot">
+          <button type="button" class="btn btn-sec" data-close="editModal">Cancelar</button>
+          <button type="submit" class="btn btn-pri" id="btnSaveEdit">Salvar alterações</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Confirmação de Exclusão -->
+  <div class="modal-backdrop" id="deleteModal" hidden>
+    <div class="modal modal-sm" role="dialog" aria-modal="true">
+      <div class="modal-head">
+        <h3>Confirmar exclusão</h3>
+        <button type="button" class="btn-icon" data-close="deleteModal">✕</button>
+      </div>
+      <p class="delete-msg" id="deleteMessage"></p>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-sec" data-close="deleteModal">Cancelar</button>
+        <button type="button" class="btn btn-danger" id="btnConfirmDelete">Excluir definitivamente</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/lista/app.js"></script>
+</body>
+</html>

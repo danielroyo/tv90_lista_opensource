@@ -1,2 +1,12 @@
 servidor/node_modules/
 servidor/data/
+data/
+.env
+.env.*
+*.log
+yt-dlp
+yt-dlp.exe
+*.pyc
+__pycache__/
+.DS_Store
+Thumbs.db
