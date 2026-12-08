@@ -456,6 +456,36 @@ async function rota(req, res) {
         });
         return res.end(buf);
       }
+      if (fmt === 'fontes') {
+        const buf = Buffer.from(JSON.stringify(fontesMgr.getSnapshot().fontes, null, 2), 'utf8');
+        res.writeHead(200, {
+          'Content-Type': MIME['.json'],
+          'Content-Disposition': 'attachment; filename="tv90_fontes.json"',
+          'Cache-Control': 'no-store',
+          'Content-Length': buf.length
+        });
+        return res.end(buf);
+      }
+      if (fmt === 'backup') {
+        const snap = fontesMgr.getSnapshot();
+        const backupObj = {
+          type: 'tv90-backup',
+          version: 1,
+          exportedAt: new Date().toISOString(),
+          lista: listaData,
+          fontes: snap.fontes,
+          review: snap.review,
+          ignored: snap.ignored
+        };
+        const buf = Buffer.from(JSON.stringify(backupObj, null, 2), 'utf8');
+        res.writeHead(200, {
+          'Content-Type': MIME['.json'],
+          'Content-Disposition': 'attachment; filename="tv90_backup_completo.json"',
+          'Cache-Control': 'no-store',
+          'Content-Length': buf.length
+        });
+        return res.end(buf);
+      }
       const buf = Buffer.from(JSON.stringify(listaData, null, 2), 'utf8');
       res.writeHead(200, {
         'Content-Type': MIME['.json'],
@@ -466,27 +496,59 @@ async function rota(req, res) {
       return res.end(buf);
     }
     if (p === '/api/lista/import-file' && req.method === 'POST') {
-      const corpo = await lerCorpo(req, 15 * 1024 * 1024);
+      const corpo = await lerCorpo(req, 20 * 1024 * 1024);
       let d = {};
       try { d = JSON.parse(corpo || '{}') || {}; } catch (e) { return json(res, 400, { ok: false, erro: 'JSON inválido' }); }
       const fmt = String(d.format || 'json').toLowerCase();
       const mode = d.mode === 'replace' ? 'replace' : 'merge';
       const content = String(d.content || '');
+      const parts = d.parts && typeof d.parts === 'object' ? d.parts : { lista: true, fontes: true, review: true, ignored: true };
       if (!content.trim()) return json(res, 400, { ok: false, erro: 'Arquivo vazio' });
 
-      let importedChannels = [];
-      try {
-        if (fmt === 'json') {
-          const parsed = JSON.parse(content);
-          if (!parsed || !Array.isArray(parsed.channels)) throw new Error('Estrutura JSON inválida (esperado { channels: [...] })');
-          importedChannels = parsed.channels;
-        } else if (fmt === 'tsv') {
+      const applyListaChannels = (importedChannels) => {
+        if (mode === 'replace') {
+          listaData.channels = importedChannels.map(c => ({
+            canal: String(c.canal || 'UNKNOWN'),
+            numero: c.numero ?? (CANAL_NUM_MAP.has(c.canal) ? CANAL_NUM_MAP.get(c.canal) : null),
+            videos: Array.isArray(c.videos) ? c.videos : []
+          }));
+          salvarLista();
+          return { added: listaData.total_videos, skipped: 0, total: listaData.total_videos };
+        }
+        const chByName = new Map((listaData.channels || []).map(c => [c.canal, c]));
+        const idsByCh = new Map();
+        for (const ch of (listaData.channels || [])) idsByCh.set(ch.canal, new Set((ch.videos || []).map(v => v.id)));
+        let added = 0, skipped = 0;
+        for (const c of importedChannels) {
+          const canal = String(c.canal || 'UNKNOWN');
+          const numero = c.numero ?? (CANAL_NUM_MAP.has(canal) ? CANAL_NUM_MAP.get(canal) : null);
+          let target = chByName.get(canal);
+          if (!target) {
+            target = { canal, numero, videos: [] };
+            listaData.channels.push(target);
+            chByName.set(canal, target);
+            idsByCh.set(canal, new Set());
+          }
+          const idSet = idsByCh.get(canal);
+          for (const v of (Array.isArray(c.videos) ? c.videos : [])) {
+            if (!v || !v.id) continue;
+            if (idSet.has(v.id)) { skipped++; continue; }
+            target.videos.push(v);
+            idSet.add(v.id);
+            added++;
+          }
+        }
+        if (added) salvarLista();
+        return { added, skipped, total: listaData.total_videos };
+      };
+
+      if (fmt === 'tsv') {
+        try {
           const lines = content.split(/\r?\n/).filter(l => l.trim().length > 0);
           if (lines.length < 2) throw new Error('TSV sem linhas de dados');
           const header = lines[0].split('\t').map(h => h.trim());
           const idxOf = (name) => header.indexOf(name);
-          const iId = idxOf('id');
-          if (iId < 0) throw new Error('Coluna "id" não encontrada no TSV');
+          if (idxOf('id') < 0) throw new Error('Coluna "id" não encontrada no TSV');
           const chMap = new Map();
           const legacyCanalMap = { 'TV Globo': 'GLOBO', 'TV Cultura': 'CULTURA', 'TV Record': 'RECORD', 'TV Manchete': 'MANCHETE', 'TV Bandeirantes': 'BAND' };
           for (let i = 1; i < lines.length; i++) {
@@ -495,82 +557,68 @@ async function rota(req, res) {
             const vid = get('id');
             if (!vid) continue;
             const rawCh = get('tv90_channel') || 'SBT';
-            const parts = rawCh.split('|');
-            const rawName = parts[0].trim();
+            const chParts = rawCh.split('|');
+            const rawName = chParts[0].trim();
             const canal = legacyCanalMap[rawName] || rawName || 'SBT';
-            const numRaw = parts.length > 1 ? parts[1].trim() : get('tv90_channel_number');
+            const numRaw = chParts.length > 1 ? chParts[1].trim() : get('tv90_channel_number');
             const numero = numRaw !== '' && !isNaN(Number(numRaw)) ? Number(numRaw) : (CANAL_NUM_MAP.has(canal) ? CANAL_NUM_MAP.get(canal) : null);
             let hrs = ['MANHA', 'TARDE', 'NOITE'];
             const hrsRaw = get('horarios');
-            if (hrsRaw) {
-              try { const arr = JSON.parse(hrsRaw); if (Array.isArray(arr) && arr.length) hrs = arr.map(String); } catch (e) {}
-            }
+            if (hrsRaw) { try { const arr = JSON.parse(hrsRaw); if (Array.isArray(arr) && arr.length) hrs = arr.map(String); } catch (e) {} }
             const dur = Number(get('duration')) || 0;
             const vObj = {
-              id: vid,
-              title: get('title') || vid,
-              duration: dur,
+              id: vid, title: get('title') || vid, duration: dur,
               duration_string: formatDuration(dur) || get('duration_string'),
-              upload_date: get('upload_date'),
-              upload_date_iso: get('upload_date_iso'),
-              channel: get('channel'),
-              channel_id: get('channel_id'),
+              upload_date: get('upload_date'), upload_date_iso: get('upload_date_iso'),
+              channel: get('channel'), channel_id: get('channel_id'),
               url: get('url') || `https://www.youtube.com/watch?v=${vid}`,
-              dia: get('dia') || 'TODOS',
-              horarios: hrs,
+              dia: get('dia') || 'TODOS', horarios: hrs,
               kids: get('kids').toLowerCase() === 'true',
               musica: get('musica').toLowerCase() === 'true',
-              playlist: get('playlist') || 'no',
-              show_name: get('show_name'),
-              tv90_channel: canal,
-              tv90_channel_number: numero
+              playlist: get('playlist') || 'no', show_name: get('show_name'),
+              tv90_channel: canal, tv90_channel_number: numero
             };
             if (!chMap.has(canal)) chMap.set(canal, { canal, numero, videos: [] });
             chMap.get(canal).videos.push(vObj);
           }
-          importedChannels = [...chMap.values()];
-        } else {
-          return json(res, 400, { ok: false, erro: 'Formato não suportado (use json ou tsv)' });
+          const resLista = applyListaChannels([...chMap.values()]);
+          return json(res, 200, { ok: true, detected: 'lista', ...resLista });
+        } catch (err) {
+          return json(res, 400, { ok: false, erro: err.message || 'Erro ao ler TSV' });
         }
-      } catch (err) {
-        return json(res, 400, { ok: false, erro: err.message || 'Erro ao ler arquivo' });
       }
 
-      if (mode === 'replace') {
-        listaData.channels = importedChannels.map(c => ({
-          canal: String(c.canal || 'UNKNOWN'),
-          numero: c.numero ?? (CANAL_NUM_MAP.has(c.canal) ? CANAL_NUM_MAP.get(c.canal) : null),
-          videos: Array.isArray(c.videos) ? c.videos : []
-        }));
-        salvarLista();
-        return json(res, 200, { ok: true, mode: 'replace', total: listaData.total_videos });
+      let parsed;
+      try { parsed = JSON.parse(content); } catch (err) { return json(res, 400, { ok: false, erro: 'JSON inválido' }); }
+
+      if (parsed && parsed.type === 'tv90-backup') {
+        const summary = {};
+        if (parts.lista !== false && parsed.lista && Array.isArray(parsed.lista.channels)) {
+          summary.lista = applyListaChannels(parsed.lista.channels);
+        }
+        if (parts.fontes !== false && parsed.fontes) {
+          summary.fontes = fontesMgr.importFontes(parsed.fontes, mode);
+        }
+        const ri = fontesMgr.importReviewAndIgnored({
+          review: parts.review !== false ? parsed.review : null,
+          ignored: parts.ignored !== false ? parsed.ignored : null
+        }, mode);
+        summary.reviewAdded = ri.reviewAdded;
+        summary.ignoredAdded = ri.ignoredAdded;
+        return json(res, 200, { ok: true, detected: 'backup', summary });
       }
 
-      const chByName = new Map((listaData.channels || []).map(c => [c.canal, c]));
-      const idsByCh = new Map();
-      for (const ch of (listaData.channels || [])) idsByCh.set(ch.canal, new Set((ch.videos || []).map(v => v.id)));
-      let added = 0, skipped = 0;
-      for (const c of importedChannels) {
-        const canal = String(c.canal || 'UNKNOWN');
-        const numero = c.numero ?? (CANAL_NUM_MAP.has(canal) ? CANAL_NUM_MAP.get(canal) : null);
-        let target = chByName.get(canal);
-        if (!target) {
-          target = { canal, numero, videos: [] };
-          listaData.channels.push(target);
-          chByName.set(canal, target);
-          idsByCh.set(canal, new Set());
-        }
-        const idSet = idsByCh.get(canal);
-        for (const v of (Array.isArray(c.videos) ? c.videos : [])) {
-          if (!v || !v.id) continue;
-          if (idSet.has(v.id)) { skipped++; continue; }
-          target.videos.push(v);
-          idSet.add(v.id);
-          added++;
-        }
+      if (parsed && Array.isArray(parsed.sources)) {
+        const summary = fontesMgr.importFontes(parsed, mode);
+        return json(res, 200, { ok: true, detected: 'fontes', summary });
       }
-      if (added) salvarLista();
-      return json(res, 200, { ok: true, mode: 'merge', added, skipped, total: listaData.total_videos });
+
+      if (parsed && Array.isArray(parsed.channels)) {
+        const resLista = applyListaChannels(parsed.channels);
+        return json(res, 200, { ok: true, detected: 'lista', ...resLista });
+      }
+
+      return json(res, 400, { ok: false, erro: 'Formato JSON não reconhecido' });
     }
     if (p === '/api/lista/probe' && req.method === 'POST') {
       const corpo = await lerCorpo(req, 2 * 1024 * 1024);

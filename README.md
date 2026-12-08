@@ -67,7 +67,7 @@ Sobre a base histórica de [`notafunnyguysudo/tv90_lista_opensource`](https://gi
   - **Preview de vídeo** em modal antes de editar ou excluir.
   - **Edição individual e em lote** com seleção parcial estilo Excel (*indeterminate* / `— Manter atual —`), preservando campos não alterados, além de exclusão em lote com confirmação.
   - **`+ Adicionar` em 2 etapas** via `yt-dlp` (instalado dentro da imagem Docker): cola vários links ou playlists do YouTube, busca os metadados, detecta duplicados e permite revisar/classificar linha a linha antes de salvar.
-  - **Importar e Exportar (`JSON` / `TSV`)**: exporta a grade atual para backup/compartilhamento e importa arquivos no modo **Mesclar** ou **Substituir**.
+  - **Importar e Exportar (`Grade JSON/TSV`, `Fontes JSON`, `Backup Completo JSON`)**: exporta a grade atual, apenas as fontes ou um backup completo (Grade + Fontes + Revisão + Ignorados), com detecção automática na importação nos modos **Mesclar** ou **Substituir**.
   - **Checador de links mortos**: verifica em lote via `oEmbed` quais vídeos estão indisponíveis/privados (`OFFLINE`) sem apagar nada automaticamente, permitindo filtrar e decidir o que remover.
 - **Fontes Monitoradas (aba `Fontes` · `servidor/fontes.js`)**:
   - Cadastro de canais e playlists do YouTube com padrão sugerido, limite para a 1ª sincronização, regras opcionais por palavra-chave no título e sincronização **manual** ou **automática agendada** (12h, 24h ou semanal).

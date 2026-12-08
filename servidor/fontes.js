@@ -432,7 +432,75 @@ function createFontesManager({ dataDir, getListaData, addVideosToLista, runYtDlp
     return json(res, 404, { ok: false, erro: 'rota não encontrada' });
   }
 
-  return { handleApi };
+  function getSnapshot() {
+    return {
+      fontes: fontesData,
+      review: reviewData,
+      ignored: ignoredData
+    };
+  }
+
+  function importFontes(data, mode) {
+    const incoming = Array.isArray(data) ? data : (Array.isArray(data && data.sources) ? data.sources : []);
+    if (mode === 'replace') {
+      fontesData = {
+        autoSync: (data && data.autoSync) || fontesData.autoSync || { enabled: false, intervalHours: 24, lastRun: null },
+        sources: incoming
+      };
+      saveFontes();
+      return { added: incoming.length, skipped: 0, total: incoming.length };
+    }
+    const urls = new Set((fontesData.sources || []).map(s => s.url));
+    let added = 0, skipped = 0;
+    for (const s of incoming) {
+      if (!s || !s.url) continue;
+      if (urls.has(s.url)) { skipped++; continue; }
+      fontesData.sources.push({ ...s, id: s.id || ('src_' + crypto.randomBytes(5).toString('hex')) });
+      urls.add(s.url);
+      added++;
+    }
+    if (added) saveFontes();
+    return { added, skipped, total: fontesData.sources.length };
+  }
+
+  function importReviewAndIgnored({ review, ignored }, mode) {
+    let reviewAdded = 0, ignoredAdded = 0;
+    if (review && Array.isArray(review.items)) {
+      if (mode === 'replace') {
+        reviewData = { items: review.items };
+        reviewAdded = review.items.length;
+      } else {
+        const seen = new Set((reviewData.items || []).map(x => x.id));
+        for (const it of review.items) {
+          if (it && it.id && !seen.has(it.id)) {
+            reviewData.items.push(it);
+            seen.add(it.id);
+            reviewAdded++;
+          }
+        }
+      }
+      saveReview();
+    }
+    if (ignored && Array.isArray(ignored.items)) {
+      if (mode === 'replace') {
+        ignoredData = { items: ignored.items };
+        ignoredAdded = ignored.items.length;
+      } else {
+        const seen = new Set((ignoredData.items || []).map(x => x.id));
+        for (const it of ignored.items) {
+          if (it && it.id && !seen.has(it.id)) {
+            ignoredData.items.push(it);
+            seen.add(it.id);
+            ignoredAdded++;
+          }
+        }
+      }
+      saveIgnored();
+    }
+    return { reviewAdded, ignoredAdded };
+  }
+
+  return { handleApi, getSnapshot, importFontes, importReviewAndIgnored };
 }
 
 module.exports = { createFontesManager };

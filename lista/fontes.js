@@ -481,5 +481,9 @@
         loadReview();
       });
     });
+
+    window.TV90_FONTES = {
+      refreshAll: () => Promise.all([loadFontes(), loadReview()])
+    };
   });
 })();

@@ -552,11 +552,49 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!expMenu.hidden) { expMenu.hidden = true; expBtn.setAttribute('aria-expanded', 'false'); }
   });
 
-  // Importar arquivo JSON/TSV
+  // Importar arquivo (Grade JSON/TSV, Fontes JSON, Backup Completo JSON)
   $('btnOpenFileImport').addEventListener('click', () => {
     $('importFileInput').value = '';
     $('fileImportStatus').hidden = true;
+    $('fileDetectInfo').hidden = true;
+    $('backupPartsBox').hidden = true;
     openModal('fileImportModal');
+  });
+
+  $('importFileInput').addEventListener('change', async () => {
+    const file = $('importFileInput').files[0];
+    const det = $('fileDetectInfo');
+    const partsBox = $('backupPartsBox');
+    det.hidden = true;
+    partsBox.hidden = true;
+    if (!file) return;
+    if (file.name.toLowerCase().endsWith('.tsv')) {
+      det.className = 'import-status';
+      det.hidden = false;
+      det.textContent = 'Detectado: Grade de canais (TSV)';
+      return;
+    }
+    try {
+      const txt = await file.text();
+      const j = JSON.parse(txt);
+      det.className = 'import-status';
+      det.hidden = false;
+      if (j && j.type === 'tv90-backup') {
+        det.textContent = 'Detectado: Backup Completo (Grade + Fontes + Revisão + Ignorados)';
+        partsBox.hidden = false;
+      } else if (j && Array.isArray(j.sources)) {
+        det.textContent = `Detectado: Lista de Fontes (${j.sources.length} fontes)`;
+      } else if (j && Array.isArray(j.channels)) {
+        det.textContent = `Detectado: Grade de canais (JSON · ${j.total_videos || '?'} vídeos)`;
+      } else {
+        det.className = 'import-status err';
+        det.textContent = 'Formato JSON não reconhecido.';
+      }
+    } catch (e) {
+      det.className = 'import-status err';
+      det.hidden = false;
+      det.textContent = 'Não foi possível ler o arquivo como JSON válido.';
+    }
   });
 
   $('fileImportForm').addEventListener('submit', async (e) => {
@@ -571,6 +609,12 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     const fmt = file.name.toLowerCase().endsWith('.tsv') ? 'tsv' : 'json';
     const mode = document.querySelector('input[name="importMode"]:checked').value;
+    const parts = !$('backupPartsBox').hidden ? {
+      lista: $('impPartLista').checked,
+      fontes: $('impPartFontes').checked,
+      review: $('impPartReview').checked,
+      ignored: $('impPartIgnored').checked
+    } : undefined;
     const btn = $('btnConfirmFileImport');
     btn.disabled = true;
     btn.textContent = 'Importando...';
@@ -582,12 +626,13 @@ document.addEventListener('DOMContentLoaded', () => {
       const r = await fetch('/api/lista/import-file', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ format: fmt, mode, content })
+        body: JSON.stringify({ format: fmt, mode, content, parts })
       });
       const j = await r.json();
       if (!r.ok || !j.ok) throw new Error(j.erro || 'Erro ao importar');
       closeModal('fileImportModal');
       await fetchCatalog();
+      if (window.TV90_FONTES && window.TV90_FONTES.refreshAll) await window.TV90_FONTES.refreshAll();
     } catch (err) {
       st.className = 'import-status err';
       st.textContent = 'Falha ao importar: ' + err.message;

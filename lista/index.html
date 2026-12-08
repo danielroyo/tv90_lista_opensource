@@ -30,8 +30,10 @@
       <div class="dropdown" id="exportDropdown">
         <button type="button" class="btn btn-sec" id="btnExportMenu" aria-expanded="false">Exportar ▾</button>
         <div class="dropdown-menu" id="exportMenu" hidden>
-          <a href="/api/lista/export?fmt=json">Exportar JSON</a>
-          <a href="/api/lista/export?fmt=tsv">Exportar TSV</a>
+          <a href="/api/lista/export?fmt=json">Grade (JSON)</a>
+          <a href="/api/lista/export?fmt=tsv">Grade (TSV)</a>
+          <a href="/api/lista/export?fmt=fontes">Fontes (JSON)</a>
+          <a href="/api/lista/export?fmt=backup">Backup Completo (JSON)</a>
         </div>
       </div>
       <button type="button" class="btn btn-sec" id="btnOpenFileImport">Importar</button>
@@ -354,11 +356,21 @@
           <label for="importFileInput">Arquivo (.json ou .tsv)</label>
           <input id="importFileInput" type="file" accept=".json,.tsv,application/json,text/tab-separated-values">
         </div>
+        <div class="import-status" id="fileDetectInfo" hidden></div>
+        <div class="edit-row" id="backupPartsBox" hidden>
+          <label>O que restaurar do Backup Completo</label>
+          <div class="checks">
+            <label><input type="checkbox" id="impPartLista" checked> Grade Atual</label>
+            <label><input type="checkbox" id="impPartFontes" checked> Fontes</label>
+            <label><input type="checkbox" id="impPartReview" checked> Revisão</label>
+            <label><input type="checkbox" id="impPartIgnored" checked> Ignorados</label>
+          </div>
+        </div>
         <div class="edit-row">
           <label>Modo de importação</label>
           <div class="checks">
             <label><input type="radio" name="importMode" value="merge" checked> Mesclar (adiciona só os novos)</label>
-            <label><input type="radio" name="importMode" value="replace"> Substituir lista inteira</label>
+            <label><input type="radio" name="importMode" value="replace"> Substituir</label>
           </div>
         </div>
         <div class="import-status" id="fileImportStatus" hidden></div>
