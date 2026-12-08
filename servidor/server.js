@@ -352,7 +352,7 @@ async function rota(req, res) {
             numero: ch.numero ?? null,
             title: v.title || '',
             duration: Number(v.duration) || 0,
-            duration_string: v.duration_string || formatDuration(v.duration),
+            duration_string: formatDuration(v.duration) || v.duration_string || '',
             upload_date_iso: v.upload_date_iso || '',
             channel: v.channel || '',
             channel_id: v.channel_id || '',
@@ -393,6 +393,119 @@ async function rota(req, res) {
         'Content-Length': buf.length
       });
       return res.end(buf);
+    }
+    if (p === '/api/lista/probe' && req.method === 'POST') {
+      const corpo = await lerCorpo(req, 2 * 1024 * 1024);
+      let d = {};
+      try { d = JSON.parse(corpo || '{}') || {}; } catch (e) { return json(res, 400, { ok: false, erro: 'JSON inválido' }); }
+      const urls = parseImportUrls(d.urls);
+      if (!urls.length) return json(res, 400, { ok: false, erro: 'Nenhuma URL ou ID válido informado' });
+
+      const existingMap = new Map();
+      for (const ch of (listaData.channels || [])) {
+        for (const v of (ch.videos || [])) {
+          if (!v || !v.id) continue;
+          if (!existingMap.has(v.id)) existingMap.set(v.id, new Set());
+          existingMap.get(v.id).add(ch.canal);
+        }
+      }
+
+      const entries = [];
+      const errors = [];
+      const seenProbe = new Set();
+
+      for (const url of urls) {
+        try {
+          const list = await runYtDlp(url);
+          if (!list.length) { errors.push({ url, erro: 'Nenhum vídeo encontrado' }); continue; }
+          const isPlaylist = list.length > 1 || /[?&]list=/.test(url);
+          for (const e of list) {
+            const vid = String(e.id || '').trim();
+            if (!/^[A-Za-z0-9_-]{11}$/.test(vid) || seenProbe.has(vid)) continue;
+            seenProbe.add(vid);
+            const ud = String(e.upload_date || '');
+            const udIso = /^\d{8}$/.test(ud) ? `${ud.slice(0, 4)}-${ud.slice(4, 6)}-${ud.slice(6, 8)}` : '';
+            const dur = Number(e.duration) || 0;
+            entries.push({
+              id: vid,
+              title: String(e.title || vid),
+              duration: dur,
+              duration_string: formatDuration(dur) || e.duration_string || '',
+              upload_date: ud,
+              upload_date_iso: udIso,
+              channel: String(e.channel || e.uploader || ''),
+              channel_id: String(e.channel_id || ''),
+              url: `https://www.youtube.com/watch?v=${vid}`,
+              playlist: isPlaylist ? 'yes' : 'no',
+              existingChannels: existingMap.has(vid) ? [...existingMap.get(vid)] : []
+            });
+          }
+        } catch (err) {
+          errors.push({ url, erro: err.message || 'falha no yt-dlp' });
+        }
+      }
+      return json(res, 200, { ok: true, entries, errors });
+    }
+    if (p === '/api/lista/commit' && req.method === 'POST') {
+      const corpo = await lerCorpo(req, 4 * 1024 * 1024);
+      let d = {};
+      try { d = JSON.parse(corpo || '{}') || {}; } catch (e) { return json(res, 400, { ok: false, erro: 'JSON inválido' }); }
+      const items = Array.isArray(d.items) ? d.items : [];
+      if (!items.length) return json(res, 400, { ok: false, erro: 'Nenhum vídeo selecionado para adicionar' });
+
+      const chByName = new Map((listaData.channels || []).map(c => [c.canal, c]));
+      const idsByCh = new Map();
+      for (const ch of (listaData.channels || [])) {
+        idsByCh.set(ch.canal, new Set((ch.videos || []).map(v => v.id)));
+      }
+
+      const added = [];
+      const skipped = [];
+
+      for (const it of items) {
+        const vid = String(it.id || '').trim();
+        if (!/^[A-Za-z0-9_-]{11}$/.test(vid)) continue;
+        const canal = String(it.canal || 'SBT').trim() || 'SBT';
+        const numero = CANAL_NUM_MAP.has(canal) ? CANAL_NUM_MAP.get(canal) : null;
+        let targetCh = chByName.get(canal);
+        if (!targetCh) {
+          targetCh = { canal, numero, videos: [] };
+          listaData.channels.push(targetCh);
+          chByName.set(canal, targetCh);
+          idsByCh.set(canal, new Set());
+        }
+        const idSet = idsByCh.get(canal);
+        if (idSet.has(vid)) {
+          skipped.push({ id: vid, canal, title: it.title || vid });
+          continue;
+        }
+        const dur = Number(it.duration) || 0;
+        const horarios = Array.isArray(it.horarios) && it.horarios.length ? it.horarios.map(String) : ['MANHA', 'TARDE', 'NOITE'];
+        const videoObj = {
+          id: vid,
+          title: String(it.title || vid),
+          duration: dur,
+          duration_string: formatDuration(dur) || it.duration_string || '',
+          upload_date: String(it.upload_date || ''),
+          upload_date_iso: String(it.upload_date_iso || ''),
+          channel: String(it.channel || ''),
+          channel_id: String(it.channel_id || ''),
+          url: String(it.url || `https://www.youtube.com/watch?v=${vid}`),
+          dia: String(it.dia || 'TODOS').trim() || 'TODOS',
+          horarios,
+          kids: !!it.kids,
+          musica: !!it.musica,
+          playlist: it.playlist === 'yes' ? 'yes' : 'no',
+          show_name: String(it.show_name || '').trim(),
+          tv90_channel: canal,
+          tv90_channel_number: targetCh.numero ?? null
+        };
+        targetCh.videos.push(videoObj);
+        idSet.add(vid);
+        added.push({ id: vid, canal, title: videoObj.title });
+      }
+      if (added.length) salvarLista();
+      return json(res, 200, { ok: true, added, skipped });
     }
     if (p === '/api/lista/import' && req.method === 'POST') {
       const corpo = await lerCorpo(req, 2 * 1024 * 1024);
@@ -496,7 +609,14 @@ async function rota(req, res) {
           const k = `${ch.canal}::${v.id}`;
           if (!keys.has(k)) { keep.push(v); continue; }
           if (patch.dia !== undefined) v.dia = String(patch.dia);
-          if (patch.horarios !== undefined && Array.isArray(patch.horarios) && patch.horarios.length) v.horarios = patch.horarios.map(String);
+          if (patch.horariosDelta && typeof patch.horariosDelta === 'object') {
+            const set = new Set(Array.isArray(v.horarios) ? v.horarios : []);
+            for (const h of (patch.horariosDelta.add || [])) set.add(String(h));
+            for (const h of (patch.horariosDelta.remove || [])) set.delete(String(h));
+            if (set.size > 0) v.horarios = [...set];
+          } else if (patch.horarios !== undefined && Array.isArray(patch.horarios) && patch.horarios.length) {
+            v.horarios = patch.horarios.map(String);
+          }
           if (patch.kids !== undefined) v.kids = !!patch.kids;
           if (patch.musica !== undefined) v.musica = !!patch.musica;
           if (patch.show_name !== undefined) v.show_name = String(patch.show_name).trim();

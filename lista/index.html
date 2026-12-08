@@ -11,6 +11,8 @@
   <link rel="stylesheet" href="/lista/style.css">
 </head>
 <body>
+  <datalist id="programasList"></datalist>
+
   <header class="topbar">
     <div class="brand">
       <div>
@@ -27,78 +29,18 @@
     </div>
     <nav class="top-actions">
       <a class="btn btn-sec" href="/">← Voltar pra TV</a>
-      <a class="btn btn-sec" href="/cast/">Modo TV / QR</a>
-      <a class="btn btn-sec" href="/api/lista/export?fmt=json">Exportar JSON</a>
-      <a class="btn btn-sec" href="/api/lista/export?fmt=tsv">Exportar TSV</a>
-      <button type="button" class="btn btn-pri" id="btnToggleImport">+ Importar Links / Playlist</button>
+      <div class="dropdown" id="exportDropdown">
+        <button type="button" class="btn btn-sec" id="btnExportMenu" aria-expanded="false">Exportar ▾</button>
+        <div class="dropdown-menu" id="exportMenu" hidden>
+          <a href="/api/lista/export?fmt=json">Exportar JSON</a>
+          <a href="/api/lista/export?fmt=tsv">Exportar TSV</a>
+        </div>
+      </div>
+      <button type="button" class="btn btn-pri" id="btnOpenImport">+ Importar</button>
     </nav>
   </header>
 
   <main class="container">
-    <!-- Painel recolhível de importação -->
-    <section class="card import-card" id="importPanel" hidden>
-      <div class="card-head">
-        <h2>Importar Vídeos ou Playlists do YouTube</h2>
-        <button type="button" class="btn-icon" id="btnCloseImport" title="Fechar">✕</button>
-      </div>
-      <form id="importForm" class="import-grid">
-        <div class="field full">
-          <label for="importUrls">Links ou IDs do YouTube (um por linha — aceita vídeos individuais e playlists)</label>
-          <textarea id="importUrls" rows="5" placeholder="https://www.youtube.com/watch?v=...&#10;https://www.youtube.com/playlist?list=..."></textarea>
-        </div>
-
-        <div class="field">
-          <label for="impCanal">Emissora destino</label>
-          <select id="impCanal"></select>
-        </div>
-
-        <div class="field">
-          <label for="impDia">Dia</label>
-          <select id="impDia">
-            <option value="TODOS">TODOS</option>
-            <option value="SEMANA">SEMANA (Seg-Sex)</option>
-            <option value="SEG_A_SAB">SEG_A_SAB</option>
-            <option value="SAB|DOM">SAB|DOM (Fim de semana)</option>
-            <option value="DOM">DOM</option>
-            <option value="SEG">SEG</option>
-            <option value="TER">TER</option>
-            <option value="QUA">QUA</option>
-            <option value="QUI">QUI</option>
-            <option value="SEX">SEX</option>
-            <option value="SAB">SAB</option>
-          </select>
-        </div>
-
-        <div class="field">
-          <label for="impShow">Programa (opcional)</label>
-          <input id="impShow" type="text" placeholder="Ex: TV Colosso, Chaves...">
-        </div>
-
-        <div class="field">
-          <label>Horários padrão</label>
-          <div class="checks" id="impHorarios">
-            <label><input type="checkbox" value="MANHA" checked> Manhã</label>
-            <label><input type="checkbox" value="TARDE" checked> Tarde</label>
-            <label><input type="checkbox" value="NOITE" checked> Noite</label>
-            <label><input type="checkbox" value="MADRUGADA"> Madrugada</label>
-          </div>
-        </div>
-
-        <div class="field">
-          <label>Tags</label>
-          <div class="checks">
-            <label><input type="checkbox" id="impKids"> Kids</label>
-            <label><input type="checkbox" id="impMusica"> Música</label>
-          </div>
-        </div>
-
-        <div class="field import-submit">
-          <button type="submit" class="btn btn-pri" id="btnImportGo">Baixar metadados e Adicionar</button>
-        </div>
-      </form>
-      <div class="import-status" id="importStatus" hidden></div>
-    </section>
-
     <!-- Barra de filtros com pills removíveis -->
     <section class="card filter-card">
       <div class="filter-controls">
@@ -147,7 +89,7 @@
       <button type="button" class="btn-link" id="btnSelectAllFiltered">Selecionar todos os resultados filtrados</button>
     </div>
 
-    <!-- Tabela de vídeos -->
+    <!-- Tabela de vídeos (scroll interno com thead sticky) -->
     <section class="card table-card">
       <div class="table-wrap">
         <table id="videosTable">
@@ -200,6 +142,91 @@
     </div>
   </div>
 
+  <!-- Modal Importação em 2 Etapas -->
+  <div class="modal-backdrop" id="importModal" hidden>
+    <div class="modal modal-xl" role="dialog" aria-modal="true">
+      <div class="modal-head">
+        <div>
+          <h3>Importar Vídeos ou Playlists</h3>
+          <div class="modal-sub" id="importSub">Etapa 1 de 2 · Cole os links ou IDs do YouTube para buscar os metadados</div>
+        </div>
+        <button type="button" class="btn-icon" data-close="importModal">✕</button>
+      </div>
+
+      <!-- Etapa 1: Links -->
+      <div id="impStep1">
+        <div class="field">
+          <label for="importUrls">Links de vídeos, playlists ou IDs do YouTube (um por linha)</label>
+          <textarea id="importUrls" rows="7" placeholder="https://www.youtube.com/watch?v=...&#10;https://www.youtube.com/playlist?list=..."></textarea>
+        </div>
+        <div class="import-status" id="impProbeStatus" hidden></div>
+        <div class="modal-foot">
+          <button type="button" class="btn btn-sec" data-close="importModal">Cancelar</button>
+          <button type="button" class="btn btn-pri" id="btnProbeLinks">Buscar metadados</button>
+        </div>
+      </div>
+
+      <!-- Etapa 2: Revisão e Preenchimento -->
+      <div id="impStep2" hidden>
+        <div class="imp-summary-bar">
+          <span id="impSummaryText"></span>
+          <button type="button" class="btn btn-sec btn-sm" id="btnImpBack">← Voltar aos links</button>
+        </div>
+
+        <div class="imp-defaults">
+          <div class="imp-def-title">Aplicar padrão a todos:</div>
+          <select id="impDefCanal" aria-label="Emissora padrão"></select>
+          <select id="impDefDia" aria-label="Dia padrão">
+            <option value="TODOS">TODOS</option>
+            <option value="SEMANA">SEMANA</option>
+            <option value="SEG_A_SAB">SEG_A_SAB</option>
+            <option value="SAB|DOM">SAB|DOM</option>
+            <option value="DOM">DOM</option>
+            <option value="SEG">SEG</option>
+            <option value="TER">TER</option>
+            <option value="QUA">QUA</option>
+            <option value="QUI">QUI</option>
+            <option value="SEX">SEX</option>
+            <option value="SAB">SAB</option>
+          </select>
+          <input id="impDefShow" type="text" list="programasList" placeholder="Programa padrão...">
+          <div class="checks" id="impDefHorarios">
+            <label><input type="checkbox" value="MANHA" checked> M</label>
+            <label><input type="checkbox" value="TARDE" checked> T</label>
+            <label><input type="checkbox" value="NOITE" checked> N</label>
+            <label><input type="checkbox" value="MADRUGADA"> Md</label>
+          </div>
+          <label class="inline-chk"><input type="checkbox" id="impDefKids"> Kids</label>
+          <label class="inline-chk"><input type="checkbox" id="impDefMusica"> Música</label>
+          <button type="button" class="btn btn-sec btn-sm" id="btnApplyDefaults">Aplicar a todos</button>
+        </div>
+
+        <div class="imp-table-wrap">
+          <table class="imp-table">
+            <thead>
+              <tr>
+                <th class="col-check"><input type="checkbox" id="chkImpAll" checked></th>
+                <th>Vídeo</th>
+                <th>Emissora</th>
+                <th>Dia</th>
+                <th>Programa</th>
+                <th>Horários</th>
+                <th>Tags</th>
+              </tr>
+            </thead>
+            <tbody id="impTableBody"></tbody>
+          </table>
+        </div>
+
+        <div class="import-status" id="impCommitStatus" hidden></div>
+        <div class="modal-foot">
+          <button type="button" class="btn btn-sec" data-close="importModal">Cancelar</button>
+          <button type="button" class="btn btn-pri" id="btnCommitImport">Adicionar 0 vídeos na lista</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Modal Preview de Vídeo -->
   <div class="modal-backdrop" id="previewModal" hidden>
     <div class="modal modal-lg" role="dialog" aria-modal="true">
@@ -220,22 +247,26 @@
     </div>
   </div>
 
-  <!-- Modal Edição (único ou em lote) -->
+  <!-- Modal Edição (único ou em lote, sem checkboxes "Alterar?") -->
   <div class="modal-backdrop" id="editModal" hidden>
     <div class="modal" role="dialog" aria-modal="true">
       <div class="modal-head">
-        <h3 id="editModalTitle">Editar</h3>
+        <div>
+          <h3 id="editModalTitle">Editar</h3>
+          <div class="modal-sub" id="editModalSub" hidden>Campos com "— Manter atual —" ou marca parcial preservam os valores de cada vídeo</div>
+        </div>
         <button type="button" class="btn-icon" data-close="editModal">✕</button>
       </div>
       <form id="editForm" class="edit-form">
         <div class="edit-row">
-          <label class="apply-chk"><input type="checkbox" id="applyCanal" checked> Alterar Emissora</label>
+          <label for="editCanal">Emissora</label>
           <select id="editCanal"></select>
         </div>
 
         <div class="edit-row">
-          <label class="apply-chk"><input type="checkbox" id="applyDia" checked> Alterar Dia</label>
+          <label for="editDia">Dia</label>
           <select id="editDia">
+            <option value="">— Manter atual —</option>
             <option value="TODOS">TODOS</option>
             <option value="SEMANA">SEMANA</option>
             <option value="SEG_A_SAB">SEG_A_SAB</option>
@@ -251,7 +282,7 @@
         </div>
 
         <div class="edit-row">
-          <label class="apply-chk"><input type="checkbox" id="applyHorarios" checked> Alterar Horários</label>
+          <label>Horários</label>
           <div class="checks" id="editHorarios">
             <label><input type="checkbox" value="MANHA"> Manhã</label>
             <label><input type="checkbox" value="TARDE"> Tarde</label>
@@ -261,19 +292,13 @@
         </div>
 
         <div class="edit-row">
-          <label class="apply-chk"><input type="checkbox" id="applyShow" checked> Alterar Programa</label>
-          <input id="editShow" type="text" placeholder="Nome do programa">
+          <label for="editShow">Programa</label>
+          <input id="editShow" type="text" list="programasList" placeholder="Nome do programa">
         </div>
 
         <div class="edit-row two-cols">
-          <div>
-            <label class="apply-chk"><input type="checkbox" id="applyKids" checked> Alterar Kids</label>
-            <label class="inline-chk"><input type="checkbox" id="editKids"> É Kids</label>
-          </div>
-          <div>
-            <label class="apply-chk"><input type="checkbox" id="applyMusica" checked> Alterar Música</label>
-            <label class="inline-chk"><input type="checkbox" id="editMusica"> É Música</label>
-          </div>
+          <label class="inline-chk"><input type="checkbox" id="editKids"> É Kids</label>
+          <label class="inline-chk"><input type="checkbox" id="editMusica"> É Música</label>
         </div>
 
         <div class="modal-foot">
