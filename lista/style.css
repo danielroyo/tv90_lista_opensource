@@ -362,6 +362,16 @@ table {
   text-align: center;
   table-layout: auto;
 }
+table.has-custom-widths {
+  table-layout: fixed;
+}
+table.has-custom-widths th,
+table.has-custom-widths td {
+  min-width: 0 !important;
+  max-width: none !important;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 thead {
   position: sticky;
   top: 0;

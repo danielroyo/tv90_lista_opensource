@@ -793,6 +793,7 @@ function initColumnResizers() {
     const ths = [...headerRow.children];
 
     if (Array.isArray(saved[tableId]) && saved[tableId].length === ths.length) {
+      tbl.classList.add('has-custom-widths');
       ths.forEach((th, idx) => {
         if (saved[tableId][idx] > 0) th.style.width = `${saved[tableId][idx]}px`;
       });
@@ -812,11 +813,16 @@ function initColumnResizers() {
         e.preventDefault();
         delete saved[tableId];
         persist();
+        tbl.classList.remove('has-custom-widths');
         ths.forEach(h => { h.style.width = ''; });
       });
       handle.addEventListener('mousedown', (e) => {
         e.stopPropagation();
         e.preventDefault();
+        if (!tbl.classList.contains('has-custom-widths')) {
+          ths.forEach(h => { h.style.width = `${Math.round(h.getBoundingClientRect().width)}px`; });
+          tbl.classList.add('has-custom-widths');
+        }
         const startX = e.clientX;
         const startW = th.getBoundingClientRect().width;
         handle.classList.add('resizing');
