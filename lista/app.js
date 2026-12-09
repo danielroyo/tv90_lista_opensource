@@ -773,7 +773,7 @@ function renderImportReviewTable(entries, errors) {
 }
 
 function initColumnResizers() {
-  const STORE_KEY = 'tv90_col_widths_v1';
+  const STORE_KEY = 'tv90_col_widths_v2';
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(STORE_KEY) || '{}') || {}; } catch (e) { saved = {}; }
   const persist = () => { try { localStorage.setItem(STORE_KEY, JSON.stringify(saved)); } catch (e) {} };
