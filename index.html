@@ -10366,6 +10366,14 @@ body.sala-mode .menu-reset-btn.focused::before {
         Sleep Timer
        </span>
       </li>
+      <li data-action="youtube">
+       <b class="kbd">
+        Y
+       </b>
+       <span>
+        Abrir no YouTube
+       </span>
+      </li>
       <li data-action="mode-padrao">
        <b class="kbd">
         C
@@ -12644,6 +12652,7 @@ const CHANNELS = (() => {
   const unknownNames = new Set(['UNKNOWN', 'UNKNOWN CHANNEL', 'UNKNWON', 'DESCONHECIDO', 'DESCONHECIDA', 'N/A', 'NULL', 'UNDEFINED']);
   return source
     .filter((channel) => {
+      if (channel && channel.ativo === false) return false;
       const name = String(channel && channel.canal || '').trim().toUpperCase();
       return name && name !== 'COMERCIAL' && !unknownNames.has(name);
     })
@@ -12666,7 +12675,12 @@ const CHANNELS = (() => {
           : []
       };
     })
-    .filter((channel) => channel.videos.length > 0);
+    .filter((channel) => channel.videos.length > 0)
+    .sort((a, b) => {
+      const na = a.number !== null && a.number !== undefined && a.number !== '' ? Number(a.number) : 999999;
+      const nb = b.number !== null && b.number !== undefined && b.number !== '' ? Number(b.number) : 999999;
+      return na - nb;
+    });
 })();
 (function() {
   const R = window.TV90_REMOVIDOS;
@@ -14641,7 +14655,7 @@ function loadCurrentChannel() {
 
   if (plantaoState === 'pending') plantaoState = null;
 
-  const reuseEl = ((document.hidden || _reusarUmaVez || TV90_IOS) && ytPodeReusar()) ? document.getElementById('ytplayer') : null;
+  const reuseEl = ytPodeReusar() ? document.getElementById('ytplayer') : null;
   _reusarUmaVez = false;
   Array.from(playerEl.childNodes).forEach((n) => {
     if (!(_pre && n === _pre.el) && n !== reuseEl) ytDispose(n);
@@ -15114,6 +15128,36 @@ setInterval(() => {
 
 const castRetried = new Set();
 var castPlayConfirmed = false;
+const _reportedDeadIds = new Set();
+
+function reportDeadVideo(id, reason) {
+  if (!id || !/^[A-Za-z0-9_-]{11}$/.test(id) || _reportedDeadIds.has(id)) return;
+  if (typeof location === 'undefined' || location.protocol === 'file:') return;
+  const r = String(reason || '');
+  if (!/(errorCode\s*(100|101|150|153)|código\s*(100|101|150|153)|duration=0|timeout|travado)/i.test(r)) return;
+  _reportedDeadIds.add(id);
+  try {
+    fetch('/api/lista/dead-report', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id, reason: r }),
+      keepalive: true
+    }).catch(() => {});
+  } catch (e) {}
+}
+
+function openCurrentInYouTube() {
+  if (!powered) return;
+  const id = typeof activePlaybackVideoId === 'function' ? activePlaybackVideoId(currentChannel) : '';
+  if (!id) return;
+  const st = channelState[currentChannel];
+  const rawSec = lastReportedCurrentTime >= 0 ? lastReportedCurrentTime : (st && Number(st.startOffset)) || 0;
+  const sec = Math.max(0, Math.floor(Number(rawSec) || 0));
+  const url = `https://www.youtube.com/watch?v=${encodeURIComponent(id)}&t=${sec}s`;
+  sendYTCommand('pauseVideo');
+  togglePower();
+  window.open(url, '_blank', 'noopener');
+}
 
 function skipBrokenVideo(reason) {
   if (!powered) return;
@@ -15167,6 +15211,8 @@ function skipBrokenVideo(reason) {
   const key = currentChannel + ':' + state.videoIndex;
   brokenVideos.add(key);
   const brokenVid = ch.videos[state.videoIndex];
+  const brokenId = brokenVid && (typeof brokenVid === 'string' ? brokenVid : brokenVid.id);
+  reportDeadVideo(brokenId, reason);
   if (/^lento/.test(reason)) {
     try {
       const lid = brokenVid && (typeof brokenVid === 'string' ? brokenVid : brokenVid.id);
@@ -18371,6 +18417,11 @@ document.addEventListener('keydown', (e) => {
     case 'S':
       e.preventDefault();
       if (powered) openTimerModal();
+      break;
+    case 'y':
+    case 'Y':
+      e.preventDefault();
+      openCurrentInYouTube();
       break;
     case 'c':
     case 'C':
@@ -21828,6 +21879,9 @@ function closeInfoModal(id) {
           break;
         case 'mode-kids':
           if (powered && typeof setMode === 'function') setMode('KIDS');
+          break;
+        case 'youtube':
+          if (powered && typeof openCurrentInYouTube === 'function') openCurrentInYouTube();
           break;
       }
     }, 120);

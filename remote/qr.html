@@ -42,7 +42,7 @@
     <div class="erro" id="erro"></div>
     <button id="ir" type="submit">Conectar</button>
   </form>
-  <a class="bt sec" id="ultimo" href="/cast/controle.html" hidden>Voltar ao último controle</a>
+  <a class="bt sec" id="ultimo" href="/remote/controle.html" hidden>Voltar ao último controle</a>
 </main>
 <script>
 (function () {
@@ -58,7 +58,7 @@
     ir.disabled = true;
     fetch('/ponte/code?c=' + v, { cache: 'no-store' }).then(function (r) { return r.json().then(function (j) { return [r.status, j]; }); })
       .then(function (x) {
-        if (x[0] === 200 && x[1].t) location.href = '/cast/controle.html?t=' + x[1].t;
+        if (x[0] === 200 && x[1].t) location.href = '/remote/controle.html?t=' + x[1].t;
         else { erro.textContent = 'Código não encontrado. Confira o número na TV.'; ir.disabled = false; }
       })
       .catch(function () { erro.textContent = 'Sem conexão com o servidor.'; ir.disabled = false; });
