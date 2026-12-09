@@ -61,17 +61,19 @@ O site fica em `http://IP-DO-COMPUTADOR:8090` (e o gerenciador de lista em `http
 
 Sobre a base histórica de [`notafunnyguysudo/tv90_lista_opensource`](https://github.com/notafunnyguysudo/tv90_lista_opensource), o servidor Docker e controle remoto de [`KsmKayk/tv90_lista_opensource`](https://github.com/KsmKayk/tv90_lista_opensource) e ideias/acervo inicial de fontes de [`tvsaudadeseternas/tvsaudadeseternas.github.io`](https://github.com/tvsaudadeseternas/tvsaudadeseternas.github.io), este repositório adiciona um gerenciador completo em **`/lista/`** para manter a programação sem editar arquivos manualmente nem reconstruir o container:
 
+- **Gerenciador de Canais (`/lista/` — aba `Canais`)**:
+  - Crie, edite, numere e ative/desative emissoras sem mexer em JSON, com métricas de vídeos, duração total, erros e cobertura balanceada por **Dias** e **Horários** (escala de 4 cores pela média do canal).
 - **Gerenciador de Grade (`/lista/` — aba `Grade Atual`)**:
-  - Visualização completa da programação com busca rápida, ordenação e filtros por programa, emissora, dia, horário e tags (*Kids* / *Música*).
+  - Visualização completa da programação com busca avançada (exclusão com `-palavra` e modo Regex `.*`), filtro de **Duração (Mín/Máx)**, filtros por programa, tipo, emissora, dia, horário, flags (*Kids* / *Música*) e canal YT, com pills clicáveis para alternar **Incluir / `≠ Exceto`**.
   - **Preview direto no navegador** clicando no título do vídeo, além de acesso rápido ao canal original no YouTube.
-  - **Edição individual e em lote**: altere emissora, dias, horários, programa ou tags de vários vídeos de uma vez sem sobrescrever os campos que você não mexeu.
+  - **Edição individual e em lote**: altere programa, tipo, emissora, dia, horários e flags (com pills coloridas) de um ou vários vídeos de uma vez sem sobrescrever os campos que você não mexeu.
   - **`+ Adicionar` vídeos ou playlists**: cole links do YouTube, revise os metadados puxados automaticamente (com opção de preenchimento manual quando o vídeo tiver restrição) e organize antes de salvar na grade.
   - **Importar e Exportar**: exporte a grade (`JSON` / `TSV`), apenas as fontes ou um backup completo (`Grade + Fontes + Revisão + Ignorados`). Na importação, visualize antes o que é novo ou repetido, filtre por emissora ou vídeo e escolha se quer apenas mesclar, atualizar ou substituir.
-  - **Checador de links mortos**: verifica quais vídeos saíram do ar no YouTube sem apagar nada sozinho, deixando você filtrar e decidir o que remover.
+  - **Checar Erros**: verifica quais vídeos estão indisponíveis ou com embed bloqueado no YouTube (com confirmação, progresso ao vivo e botão `X` para interromper salvando os erros já encontrados) sem apagar nada sozinho.
 - **Fontes Monitoradas (aba `Fontes`)**:
   - Cadastre canais e playlists do YouTube para acompanhar novos vídeos automaticamente, definindo limites de busca, duração mínima/máxima, regras de classificação automática por palavra-chave (globais ou por fonte) e agendamento por dias da semana e horário.
 - **Fila de Revisão e Ignorados (aba `Revisão`)**:
-  - Novos vídeos encontrados nas fontes passam por uma fila de revisão antes de irem para a TV, com filtros por fonte e duração, edição rápida no próprio preview e opções para aprovar, ignorar, restaurar ou excluir direto.
+  - Novos vídeos encontrados nas fontes passam por uma fila de revisão antes de irem para a TV, com os mesmos filtros da Grade Atual (incluindo busca `-palavra`/Regex, Duração Mín/Máx e pills `Incluir / ≠ Exceto`), toggle rápido de alerta para vídeos já presentes em outra programação, edição de **Tipo** no preview e opções para aprovar, ignorar, restaurar ou excluir direto.
 - **Persistência desacoplada do container (`./data`)**:
   - `tv90_lista_completa.json` permanece na raiz apenas como base inicial; todas as alterações ficam salvas em `./data/` e vão direto para a TV assim que você atualiza a página, com entrega comprimida para carregar rápido na rede local.
 

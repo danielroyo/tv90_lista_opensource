@@ -3,19 +3,26 @@
 const state = {
   items: [],
   channels: [],
+  showTypes: {},
   programas: [],
+  ytChannels: [],
   filtered: [],
   selected: new Set(),
   filters: {
     search: '',
+    searchRegex: false,
+    durations: [],
     canais: [],
     dias: [],
     horarios: [],
     flags: [],
+    tipos: [],
     programas: [],
+    ytChannels: [],
     deadOnly: false,
   },
   deadIds: new Set(),
+  deadReasons: {},
   sort: { key: 'canal', dir: 'asc' },
   page: 1,
   pageSize: 100,
@@ -60,6 +67,21 @@ function horarioClass(h) {
   if (v === 'MADRUGADA') return 'hr-madrugada';
   return 'hr-default';
 }
+
+function horarioShort(h) {
+  const v = String(h || '').toUpperCase();
+  if (v === 'MANHA') return 'M';
+  if (v === 'TARDE') return 'T';
+  if (v === 'NOITE') return 'N';
+  if (v === 'MADRUGADA') return 'Md';
+  return v;
+}
+
+const TIPO_LABELS = {
+  desenho: 'Desenho', serie: 'Série', filme: 'Filme', novela: 'Novela',
+  jornal: 'Jornal', variedades: 'Variedades', musical: 'Musical',
+  esporte: 'Esporte', comercial: 'Comercial', vinheta: 'Vinheta'
+};
 
 function diaClass(d) {
   const v = String(d || '').toUpperCase();
@@ -180,8 +202,10 @@ async function fetchCatalog() {
   const j = await r.json();
   state.items = j.items || [];
   state.channels = j.channels || [];
+  state.showTypes = j.showTypes || {};
   $('statsText').textContent = `${j.total || 0} vídeos · ${(j.channels || []).length} emissoras`;
   if ($('tabBadgeGrade')) $('tabBadgeGrade').textContent = j.total || 0;
+  if ($('tabBadgeCanais')) $('tabBadgeCanais').textContent = (j.channels || []).length;
   populateChannelSelects();
   updateProgramasList();
   applyFiltersAndSort();
@@ -197,11 +221,122 @@ function populateChannelSelects() {
 
 function updateProgramasList() {
   const set = new Set();
+  const ytSet = new Set();
   for (const it of state.items) {
     const s = String(it.show_name || '').trim();
     if (s) set.add(s);
+    const yt = String(it.channel || '').trim();
+    if (yt) ytSet.add(yt);
   }
   state.programas = [...set].sort((a, b) => a.localeCompare(b, 'pt-BR', { sensitivity: 'base' }));
+  state.ytChannels = [...ytSet].sort((a, b) => a.localeCompare(b, 'pt-BR', { sensitivity: 'base' }));
+}
+
+function compileSearch(query, isRegex) {
+  const raw = String(query || '').trim();
+  if (!raw) return { match: () => true, error: null };
+  if (isRegex) {
+    try {
+      const rx = new RegExp(raw, 'i');
+      return { match: (hay) => rx.test(hay), error: null };
+    } catch (err) {
+      return { match: () => false, error: err.message || 'Regex inválido' };
+    }
+  }
+  const pos = [];
+  const neg = [];
+  const tokens = raw.match(/-?"[^"]+"|\S+/g) || [];
+  for (let tok of tokens) {
+    const isNeg = tok.startsWith('-') && tok.length > 1;
+    if (isNeg) tok = tok.slice(1);
+    if (tok.startsWith('"') && tok.endsWith('"') && tok.length >= 2) tok = tok.slice(1, -1);
+    const clean = tok.toLowerCase();
+    if (!clean) continue;
+    if (isNeg) neg.push(clean);
+    else pos.push(clean);
+  }
+  return {
+    match: (hay) => {
+      const h = String(hay || '').toLowerCase();
+      return pos.every(t => h.includes(t)) && neg.every(t => !h.includes(t));
+    },
+    error: null
+  };
+}
+
+function matchPillFilter(entries, testFn) {
+  if (!entries || !entries.length) return true;
+  const pos = entries.filter(e => !e.neg);
+  const neg = entries.filter(e => e.neg);
+  if (pos.length && !pos.some(e => testFn(e.val))) return false;
+  if (neg.length && neg.some(e => testFn(e.val))) return false;
+  return true;
+}
+
+function durationMatches(sec, spec) {
+  const [minStr, maxStr] = String(spec || '').split(':');
+  const minSec = minStr !== '' && minStr !== undefined ? Number(minStr) * 60 : 0;
+  const maxSec = maxStr !== '' && maxStr !== undefined ? Number(maxStr) * 60 : Infinity;
+  const s = Number(sec) || 0;
+  return s >= minSec && s <= maxSec;
+}
+
+function formatDurLabel(spec) {
+  const [minStr, maxStr] = String(spec || '').split(':');
+  if (minStr && maxStr) return `${minStr}–${maxStr} min`;
+  if (minStr) return `≥ ${minStr} min`;
+  if (maxStr) return `≤ ${maxStr} min`;
+  return spec;
+}
+
+function setSearchErrorUI(inputEl, error) {
+  const wrap = inputEl ? inputEl.closest('.search-wrap-rx') : null;
+  if (!wrap) return;
+  wrap.classList.toggle('search-invalid', !!error);
+  inputEl.title = error ? `Regex inválido: ${error}` : '';
+}
+
+function bindDurationPopover({ btnId, popId, minId, maxId, applyId, onApply }) {
+  const btn = $(btnId);
+  const pop = $(popId);
+  const minInp = $(minId);
+  const maxInp = $(maxId);
+  const applyBtn = $(applyId);
+  if (!btn || !pop) return;
+
+  const close = () => { pop.hidden = true; btn.setAttribute('aria-expanded', 'false'); };
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const opening = pop.hidden;
+    document.querySelectorAll('.dur-popover').forEach(p => { if (p !== pop) p.hidden = true; });
+    pop.hidden = !opening;
+    btn.setAttribute('aria-expanded', String(opening));
+    if (opening && minInp) minInp.focus();
+  });
+  pop.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const preset = e.target.closest('button[data-dmin]');
+    if (preset) {
+      minInp.value = preset.dataset.dmin || '';
+      maxInp.value = preset.dataset.dmax || '';
+      apply();
+    }
+  });
+  const apply = () => {
+    const mn = minInp.value.trim();
+    const mx = maxInp.value.trim();
+    if (mn === '' && mx === '') { close(); return; }
+    onApply(`${mn}:${mx}`);
+    minInp.value = '';
+    maxInp.value = '';
+    close();
+  };
+  applyBtn.addEventListener('click', apply);
+  [minInp, maxInp].forEach(inp => inp.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); apply(); }
+    if (e.key === 'Escape') { e.stopPropagation(); close(); }
+  }));
+  document.addEventListener('click', () => close());
 }
 
 function dayMatches(videoDia, filterDia) {
@@ -222,19 +357,23 @@ function flagMatches(item, flag) {
 }
 
 function applyFiltersAndSort() {
-  const q = state.filters.search.trim().toLowerCase();
-  const { canais, dias, horarios, flags, programas } = state.filters;
+  const compiled = compileSearch(state.filters.search, state.filters.searchRegex);
+  setSearchErrorUI($('searchInput'), compiled.error);
+  const { durations, canais, dias, horarios, flags, tipos, programas, ytChannels } = state.filters;
 
   const list = state.items.filter((it) => {
-    if (q) {
-      const hay = `${it.title} ${it.show_name} ${it.channel} ${it.id}`.toLowerCase();
-      if (!hay.includes(q)) return false;
+    if (state.filters.search.trim()) {
+      const hay = `${it.title} ${it.show_name} ${it.channel} ${it.id} ${it.effectiveTipo || ''}`;
+      if (!compiled.match(hay)) return false;
     }
-    if (canais.length && !canais.includes(it.canal)) return false;
-    if (dias.length && !dias.some((fd) => dayMatches(it.dia, fd))) return false;
-    if (horarios.length && !horarios.some((h) => (it.horarios || []).includes(h))) return false;
-    if (flags.length && !flags.some((fl) => flagMatches(it, fl))) return false;
-    if (programas.length && !programas.includes(String(it.show_name || '').trim())) return false;
+    if (!matchPillFilter(durations, sp => durationMatches(it.duration, sp))) return false;
+    if (!matchPillFilter(canais, v => it.canal === v)) return false;
+    if (!matchPillFilter(dias, fd => dayMatches(it.dia, fd))) return false;
+    if (!matchPillFilter(horarios, h => (it.horarios || []).includes(h))) return false;
+    if (!matchPillFilter(flags, fl => flagMatches(it, fl))) return false;
+    if (!matchPillFilter(tipos, tp => tp === '__none__' ? !it.effectiveTipo : it.effectiveTipo === tp)) return false;
+    if (!matchPillFilter(programas, p => String(it.show_name || '').trim() === p)) return false;
+    if (!matchPillFilter(ytChannels, yt => String(it.channel || '').trim() === yt)) return false;
     if (state.filters.deadOnly && !state.deadIds.has(it.id)) return false;
     return true;
   });
@@ -269,20 +408,29 @@ function applyFiltersAndSort() {
 
 function renderPills() {
   const wrap = $('activePills');
+  const row = $('activePillsRow');
   const pills = [];
-  const push = (cat, val, label, cls) => pills.push(
-    `<span class="pill ${cls}">${esc(label)} <button type="button" data-cat="${cat}" data-val="${esc(val)}" title="Remover filtro">×</button></span>`
-  );
-  state.filters.canais.forEach(v => push('canais', v, `Emissora: ${v}`, canalClass(v)));
-  state.filters.dias.forEach(v => push('dias', v, `Dia: ${v}`, diaClass(v)));
-  state.filters.horarios.forEach(v => push('horarios', v, `Horário: ${v}`, horarioClass(v)));
+  const push = (cat, entry, label, cls) => {
+    const negCls = entry.neg ? ' pill-neg' : '';
+    const prefix = entry.neg ? '≠ ' : '';
+    pills.push(
+      `<span class="pill pill-clickable ${cls}${negCls}" data-cat="${cat}" data-val="${esc(entry.val)}" title="Clique para alternar Incluir / Exceto">${prefix}${esc(label)} <button type="button" class="pill-rm" data-cat="${cat}" data-val="${esc(entry.val)}" title="Remover filtro">×</button></span>`
+    );
+  };
+  state.filters.durations.forEach(e => push('durations', e, `Duração: ${formatDurLabel(e.val)}`, 'pill-prog'));
+  state.filters.canais.forEach(e => push('canais', e, `Emissora: ${e.val}`, canalClass(e.val)));
+  state.filters.dias.forEach(e => push('dias', e, `Dia: ${e.val}`, diaClass(e.val)));
+  state.filters.horarios.forEach(e => push('horarios', e, `Horário: ${e.val}`, horarioClass(e.val)));
   const flagNames = { kids: 'Kids', musica: 'Música', 'no-kids': 'Sem Kids', 'no-musica': 'Sem Música' };
-  state.filters.flags.forEach(v => push('flags', v, `Flag: ${flagNames[v] || v}`, flagPillClass(v)));
-  state.filters.programas.forEach(v => push('programas', v, `Programa: ${v}`, 'pill-prog'));
+  state.filters.flags.forEach(e => push('flags', e, `Flag: ${flagNames[e.val] || e.val}`, flagPillClass(e.val)));
+  state.filters.tipos.forEach(e => push('tipos', e, `Tipo: ${e.val === '__none__' ? 'Sem tipo' : e.val}`, 'pill-prog'));
+  state.filters.programas.forEach(e => push('programas', e, `Programa: ${e.val}`, 'pill-prog'));
+  state.filters.ytChannels.forEach(e => push('ytChannels', e, `Canal YT: ${e.val}`, 'pill-prog'));
 
   wrap.innerHTML = pills.join('');
-  wrap.hidden = pills.length === 0;
-  $('btnClearFilters').hidden = pills.length === 0 && !state.filters.search.trim() && !state.filters.deadOnly;
+  const hasAny = pills.length > 0 || state.filters.search.trim() !== '' || state.filters.deadOnly;
+  $('btnClearFilters').hidden = !hasAny;
+  if (row) row.hidden = !hasAny;
 }
 
 function renderSortHeaders() {
@@ -324,29 +472,34 @@ function renderTable() {
 
   tbody.innerHTML = pageItems.map((it) => {
     const chk = state.selected.has(it.key);
-    const hrs = (it.horarios || []).map(h => `<span class="badge ${horarioClass(h)}">${esc(h)}</span>`).join('');
+    const hrs = (it.horarios || []).map(h => `<span class="badge ${horarioClass(h)}" title="${esc(h)}">${esc(horarioShort(h))}</span>`).join('');
     const flags = (it.kids ? '<span class="badge badge-kids">KIDS</span>' : '')
                 + (it.musica ? '<span class="badge badge-mus">MÚSICA</span>' : '');
-    const offBadge = state.deadIds.has(it.id) ? ' <span class="badge badge-dup">OFFLINE</span>' : '';
+    const deadReason = state.deadIds.has(it.id) ? (state.deadReasons[it.id] || 'OFFLINE') : '';
+    const offBadge = deadReason === 'EMBED_BLOCKED'
+      ? ' <span class="badge badge-embed" title="Embed bloqueado pelo dono no YouTube">EMBED_BLOCKED</span>'
+      : (deadReason ? ' <span class="badge badge-dup" title="Vídeo removido/indisponível">OFFLINE</span>' : '');
     const chUrl = ytChannelUrl(it.channel, it.channel_id);
     const chHtml = it.channel
       ? `<a class="yt-chan-link" href="${esc(chUrl)}" target="_blank" rel="noopener noreferrer" title="Abrir canal no YouTube">${esc(it.channel)}</a>`
       : '—';
+    const tipoHtml = it.effectiveTipo
+      ? `<span class="badge badge-tipo">${esc(TIPO_LABELS[it.effectiveTipo] || it.effectiveTipo)}</span>`
+      : '—';
     return `<tr class="${chk ? 'selected' : ''}" data-key="${esc(it.key)}">
       <td class="col-check"><input type="checkbox" class="row-chk" ${chk ? 'checked' : ''}></td>
       <td class="title-cell">
-        <div><button type="button" class="title-link act-play" title="Assistir preview">${esc(it.title || it.id)}</button>${offBadge}</div>
-        <div class="title-sub">${esc(it.id)}</div>
+        <div><button type="button" class="title-link act-play" title="Assistir preview (ID: ${esc(it.id)})">${esc(it.title || it.id)}</button>${offBadge}</div>
       </td>
+      <td>${esc(it.duration_string || '—')}</td>
       <td>${esc(it.show_name || '—')}</td>
+      <td>${tipoHtml}</td>
       <td><span class="badge ${canalClass(it.canal)}">${esc(it.canal)}</span></td>
       <td><span class="badge ${diaClass(it.dia)}">${esc(it.dia)}</span></td>
       <td>${hrs}</td>
-      <td>${esc(it.duration_string || '—')}</td>
-      <td>${chHtml}</td>
       <td>${flags || '—'}</td>
+      <td class="yt-chan-cell">${chHtml}</td>
       <td class="col-actions">
-        <button type="button" class="btn-icon act-play" title="Assistir preview">▶</button>
         <button type="button" class="btn-icon act-edit" title="Editar">✎</button>
         <button type="button" class="btn-icon del act-del" title="Excluir">🗑</button>
       </td>
@@ -357,10 +510,12 @@ function renderTable() {
   $('chkPage').checked = allPageSelected;
 
   const banner = $('selectAllBanner');
+  clearTimeout(window._gradeBannerTimer);
   if (allPageSelected && total > pageItems.length && state.selected.size < total) {
-    $('selectAllText').textContent = `Todos os ${pageItems.length} vídeos desta página estão selecionados.`;
-    $('btnSelectAllFiltered').textContent = `Selecionar todos os ${total} vídeos filtrados`;
+    $('selectAllText').textContent = `${pageItems.length} nesta página ·`;
+    $('btnSelectAllFiltered').textContent = `Selecionar todos os ${total}`;
     banner.hidden = false;
+    window._gradeBannerTimer = setTimeout(() => { banner.hidden = true; }, 8000);
   } else {
     banner.hidden = true;
   }
@@ -397,9 +552,10 @@ function openPreview(item, opts = null) {
     const d = opts.initialData || item;
     const chOpts = state.channels.map(c => `<option value="${esc(c.canal)}">${esc(c.canal)}</option>`).join('');
     $('prevRevCanal').innerHTML = chOpts;
+    $('prevRevShow').value = d.show_name || '';
+    if ($('prevRevTipo')) $('prevRevTipo').value = d.tipo || '';
     $('prevRevCanal').value = d.canal || 'SBT';
     $('prevRevDia').value = d.dia || 'TODOS';
-    $('prevRevShow').value = d.show_name || '';
     attachAutocomplete($('prevRevShow'), () => state.programas, (val) => { $('prevRevShow').value = val; });
     const hrs = new Set(d.horarios || ['MANHA', 'TARDE', 'NOITE']);
     $('prevRevHorarios').querySelectorAll('input').forEach(inp => { inp.checked = hrs.has(inp.value); });
@@ -427,6 +583,17 @@ function openEditModal(keys) {
 
   $('editModalTitle').textContent = isMulti ? `Alterar ${selItems.length} vídeos em lote` : 'Editar vídeo';
   $('editModalSub').hidden = !isMulti;
+  const videoNameEl = $('editVideoName');
+  if (videoNameEl) {
+    if (!isMulti) {
+      videoNameEl.textContent = selItems[0].title || selItems[0].id;
+      videoNameEl.title = `ID: ${selItems[0].id}`;
+      videoNameEl.hidden = false;
+    } else {
+      videoNameEl.textContent = '';
+      videoNameEl.hidden = true;
+    }
+  }
 
   const uniqueVals = (fn) => [...new Set(selItems.map(fn))];
 
@@ -468,25 +635,54 @@ function openEditModal(keys) {
     showInput.classList.add('is-keep');
   }
 
-  const setTri = (el, countTrue) => {
-    if (countTrue === selItems.length) { el.checked = true; el.indeterminate = false; }
-    else if (countTrue === 0) { el.checked = false; el.indeterminate = false; }
-    else { el.checked = false; el.indeterminate = true; }
-  };
-  setTri($('editKids'), selItems.filter(x => !!x.kids).length);
-  setTri($('editMusica'), selItems.filter(x => !!x.musica).length);
+  const tipos = uniqueVals(x => x.effectiveTipo || '');
+  const keepTipoOpt = $('editTipo').querySelector('option[value="__keep__"]');
+  if (keepTipoOpt) keepTipoOpt.hidden = !isMulti;
+  if (tipos.length === 1) {
+    $('editTipo').value = tipos[0];
+    $('editTipo').classList.remove('is-keep');
+  } else {
+    $('editTipo').value = '__keep__';
+    $('editTipo').classList.add('is-keep');
+  }
+  $('editTipoApplyShow').checked = false;
 
-  $('editHorarios').querySelectorAll('input').forEach((inp) => {
-    const cnt = selItems.filter(x => (x.horarios || []).includes(inp.value)).length;
-    setTri(inp, cnt);
+  const setPillState = (el, countTrue) => {
+    el.dataset.multi = isMulti ? '1' : '0';
+    if (countTrue === selItems.length) el.dataset.state = 'yes';
+    else if (countTrue === 0) el.dataset.state = 'no';
+    else el.dataset.state = 'keep';
+  };
+  setPillState($('editKids'), selItems.filter(x => !!x.kids).length);
+  setPillState($('editMusica'), selItems.filter(x => !!x.musica).length);
+
+  $('editHorarios').querySelectorAll('.edit-pill').forEach((btn) => {
+    const cnt = selItems.filter(x => (x.horarios || []).includes(btn.dataset.hr)).length;
+    setPillState(btn, cnt);
   });
 
   openModal('editModal');
 }
 
+function openConfirmDialog({ title, message, confirmText = 'Confirmar', confirmClass = 'btn-pri', onConfirm }) {
+  const h3 = document.querySelector('#deleteModal .modal-head h3');
+  if (h3) h3.textContent = title || 'Confirmar';
+  $('deleteMessage').textContent = message || '';
+  const btn = $('btnConfirmDelete');
+  btn.textContent = confirmText;
+  btn.className = `btn ${confirmClass}`;
+  customConfirmFn = onConfirm;
+  openModal('deleteModal');
+}
+
 function openDeleteModal(keys) {
   customConfirmFn = null;
   state.deleteKeys = keys;
+  const h3 = document.querySelector('#deleteModal .modal-head h3');
+  if (h3) h3.textContent = 'Confirmar exclusão';
+  const btn = $('btnConfirmDelete');
+  btn.textContent = 'Excluir definitivamente';
+  btn.className = 'btn btn-danger';
   if (keys.length === 1) {
     const item = state.items.find(x => x.key === keys[0]);
     $('deleteMessage').textContent = `Tem certeza que deseja excluir "${item ? (item.title || item.id) : keys[0]}" da lista?`;
@@ -535,19 +731,20 @@ function renderImportReviewTable(entries, errors) {
     const titleCell = e.manualFallback
       ? `<input type="text" class="imp-row-title" value="${esc(e.title)}" placeholder="Título do vídeo">
          <div class="title-sub imp-manual-sub">
+           <button type="button" class="btn-icon imp-play" title="Assistir preview">▶</button>
            <span>${esc(e.id)}</span>
            <input type="text" class="imp-row-dur" value="${esc(e.duration_string || '')}" placeholder="mm:ss" title="Duração (mm:ss)">
            <input type="text" class="imp-row-channel" value="${esc(e.channel || '')}" placeholder="Canal YT">
            ${dupBadge} ${manualBadge}
          </div>`
-      : `<div><strong>${esc(e.title)}</strong> ${manualBadge}</div>
+      : `<div><button type="button" class="title-link imp-play" title="Assistir preview">${esc(e.title)}</button> ${manualBadge}</div>
          <div class="title-sub">${esc(e.id)} · ${esc(e.duration_string || '—')} · ${esc(e.channel || 'YouTube')} ${dupBadge}</div>`;
     return `<tr data-idx="${idx}">
       <td class="col-check"><input type="checkbox" class="imp-row-chk" ${isDup ? '' : 'checked'}></td>
       <td>${titleCell}</td>
       <td><select class="imp-row-canal">${chOpts}</select></td>
       <td><select class="imp-row-dia">${diaOpts}</select></td>
-      <td><input type="text" class="imp-row-show" autocomplete="off" value="${esc(defShow)}" placeholder="Programa"></td>
+      <td><input type="text" class="imp-row-show imp-show-input" autocomplete="off" value="${esc(defShow)}" placeholder="Programa"></td>
       <td>
         <div class="imp-mini-checks">
           <label><input type="checkbox" class="imp-row-hr" value="MANHA" ${defHorarios.has('MANHA') ? 'checked' : ''}>M</label>
@@ -559,7 +756,7 @@ function renderImportReviewTable(entries, errors) {
       <td>
         <div class="imp-mini-checks">
           <label><input type="checkbox" class="imp-row-kids" ${defKids ? 'checked' : ''}>Kids</label>
-          <label><input type="checkbox" class="imp-row-mus" ${defMusica ? 'checked' : ''}>Mús</label>
+          <label><input type="checkbox" class="imp-row-mus" ${defMusica ? 'checked' : ''}>Música</label>
         </div>
       </td>
     </tr>`;
@@ -575,8 +772,78 @@ function renderImportReviewTable(entries, errors) {
   updateCommitButtonCount();
 }
 
+function initColumnResizers() {
+  const STORE_KEY = 'tv90_col_widths_v1';
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(STORE_KEY) || '{}') || {}; } catch (e) { saved = {}; }
+  const persist = () => { try { localStorage.setItem(STORE_KEY, JSON.stringify(saved)); } catch (e) {} };
+
+  document.addEventListener('click', (e) => {
+    if (Date.now() - (window._tv90JustResizedAt || 0) < 150 && e.target.closest('th')) {
+      e.stopImmediatePropagation();
+      e.preventDefault();
+    }
+  }, true);
+
+  ['canaisTable', 'videosTable', 'fontesTable', 'revTable'].forEach((tableId) => {
+    const tbl = $(tableId);
+    if (!tbl) return;
+    const headerRow = tbl.querySelector('thead tr:first-child');
+    if (!headerRow) return;
+    const ths = [...headerRow.children];
+
+    if (Array.isArray(saved[tableId]) && saved[tableId].length === ths.length) {
+      ths.forEach((th, idx) => {
+        if (saved[tableId][idx] > 0) th.style.width = `${saved[tableId][idx]}px`;
+      });
+    }
+
+    ths.forEach((th, idx) => {
+      if (th.classList.contains('col-check') || idx === ths.length - 1) return;
+      const handle = document.createElement('span');
+      handle.className = 'col-resizer';
+      handle.setAttribute('aria-hidden', 'true');
+      handle.title = 'Arraste para ajustar (duplo clique para resetar)';
+      th.appendChild(handle);
+
+      handle.addEventListener('click', (e) => { e.stopPropagation(); e.preventDefault(); });
+      handle.addEventListener('dblclick', (e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        delete saved[tableId];
+        persist();
+        ths.forEach(h => { h.style.width = ''; });
+      });
+      handle.addEventListener('mousedown', (e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        const startX = e.clientX;
+        const startW = th.getBoundingClientRect().width;
+        handle.classList.add('resizing');
+        document.body.style.cursor = 'col-resize';
+        const onMove = (mv) => {
+          const w = Math.max(46, Math.round(startW + (mv.clientX - startX)));
+          th.style.width = `${w}px`;
+        };
+        const onUp = () => {
+          handle.classList.remove('resizing');
+          document.body.style.cursor = '';
+          window._tv90JustResizedAt = Date.now();
+          window.removeEventListener('mousemove', onMove);
+          window.removeEventListener('mouseup', onUp);
+          saved[tableId] = ths.map(h => Math.round(h.getBoundingClientRect().width));
+          persist();
+        };
+        window.addEventListener('mousemove', onMove);
+        window.addEventListener('mouseup', onUp);
+      });
+    });
+  });
+}
+
 document.addEventListener('DOMContentLoaded', () => {
   fetchCatalog();
+  initColumnResizers();
 
   // Autocomplete customizado global
   $('acMenu').addEventListener('mousedown', (e) => {
@@ -603,13 +870,38 @@ document.addEventListener('DOMContentLoaded', () => {
   attachAutocomplete($('impDefShow'), () => state.programas, (val) => {
     $('impDefShow').value = val;
   });
-  attachAutocomplete($('addProgramaFilter'), () => state.programas, (val) => {
-    if (val && !state.filters.programas.includes(val)) {
-      state.filters.programas.push(val);
+  const addGradePill = (filterKey, val) => {
+    const v = String(val || '').trim();
+    if (!v) return;
+    if (!state.filters[filterKey].some(e => e.val === v)) {
+      state.filters[filterKey].push({ val: v, neg: false });
       state.page = 1;
       applyFiltersAndSort();
     }
+  };
+  attachAutocomplete($('addProgramaFilter'), () => state.programas, (val) => {
+    addGradePill('programas', val);
     $('addProgramaFilter').value = '';
+  });
+  $('addProgramaFilter').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && $('addProgramaFilter').value.trim()) {
+      e.preventDefault();
+      addGradePill('programas', $('addProgramaFilter').value.trim());
+      $('addProgramaFilter').value = '';
+      hideAc();
+    }
+  });
+  attachAutocomplete($('addYtChanFilter'), () => state.ytChannels, (val) => {
+    addGradePill('ytChannels', val);
+    $('addYtChanFilter').value = '';
+  });
+  $('addYtChanFilter').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && $('addYtChanFilter').value.trim()) {
+      e.preventDefault();
+      addGradePill('ytChannels', $('addYtChanFilter').value.trim());
+      $('addYtChanFilter').value = '';
+      hideAc();
+    }
   });
 
   // Exportar dropdown
@@ -630,7 +922,34 @@ document.addEventListener('DOMContentLoaded', () => {
     const hrs = Array.isArray(horarios) && horarios.length
       ? [...new Set(horarios.map(h => String(h).trim().toUpperCase()).filter(Boolean))].sort().join(',')
       : 'MANHA,NOITE,TARDE';
-    return `${String(id || '').trim()}|${String(canal || 'SBT').trim().toUpperCase()}|${String(dia || 'TODOS').trim().toUpperCase()}|${hrs}`;
+    return `${String(id || '').trim()}|${String(canal || 'UNKNOWN').trim().toUpperCase()}|${String(dia || 'TODOS').trim().toUpperCase()}|${hrs}`;
+  }
+
+  function parseDurationSec(raw) {
+    const s = String(raw || '').trim();
+    if (!s) return 0;
+    if (/^\d+(\.\d+)?$/.test(s)) return Math.round(Number(s)) || 0;
+    const parts = s.split(':').map(Number);
+    if (parts.some(n => isNaN(n) || n < 0)) return 0;
+    if (parts.length === 2) return parts[0] * 60 + parts[1];
+    if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+    return 0;
+  }
+
+  function mapSortOfProgramToTipo(raw) {
+    const t = String(raw || '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+    if (!t) return '';
+    if (t.includes('DESENHO') || t.includes('ANIMACAO')) return 'desenho';
+    if (t.includes('SERIE') || t.includes('SITCOM')) return 'serie';
+    if (t.includes('FILME') || t.includes('CINEMA')) return 'filme';
+    if (t.includes('NOVELA')) return 'novela';
+    if (t.includes('JORNAL') || t.includes('NOTICIA') || t.includes('TELEJORNAL')) return 'jornal';
+    if (t.includes('AUDITORIO') || t.includes('VARIEDADE') || t.includes('TALK') || t.includes('ENTREVISTA') || t.includes('HUMOR') || t.includes('GAME')) return 'variedades';
+    if (t.includes('MUSIC') || t.includes('CLIPE') || t.includes('SHOW')) return 'musical';
+    if (t.includes('ESPORT') || t.includes('FUTEBOL')) return 'esporte';
+    if (t.includes('COMERCIAL') || t.includes('PROPAGANDA') || t.includes('INTERVALO')) return 'comercial';
+    if (t.includes('VINHETA') || t.includes('CHAMADA')) return 'vinheta';
+    return '';
   }
 
   function parseTsvToChannels(content) {
@@ -646,27 +965,47 @@ document.addEventListener('DOMContentLoaded', () => {
       const get = (colName) => { const idx = idxOf(colName); return idx >= 0 && idx < cols.length ? cols[idx].trim() : ''; };
       const vid = get('id');
       if (!vid) continue;
-      const chParts = (get('tv90_channel') || 'SBT').split('|');
-      const rawName = chParts[0].trim();
-      const canal = legacy[rawName] || rawName || 'SBT';
+      const rawCh = get('tv90_channel');
+      const chParts = rawCh ? rawCh.split('|') : [];
+      const rawName = (chParts[0] || '').trim();
+      const canal = legacy[rawName] || rawName || 'UNKNOWN';
       const numRaw = chParts.length > 1 ? chParts[1].trim() : get('tv90_channel_number');
       const numero = numRaw !== '' && !isNaN(Number(numRaw)) ? Number(numRaw) : null;
       let hrs = ['MANHA', 'TARDE', 'NOITE'];
-      const hrsRaw = get('horarios');
-      if (hrsRaw) { try { const arr = JSON.parse(hrsRaw); if (Array.isArray(arr) && arr.length) hrs = arr.map(String); } catch (e) {} }
-      const dur = Number(get('duration')) || 0;
+      const hrsRaw = get('horarios') || get('schedule');
+      if (hrsRaw) {
+        try {
+          const arr = JSON.parse(hrsRaw);
+          if (Array.isArray(arr) && arr.length) hrs = arr.map(s => String(s).trim().toUpperCase()).filter(Boolean);
+        } catch (e) {
+          const tokens = hrsRaw.split(/[,|;\s]+/).map(s => s.trim().toUpperCase()).filter(s => ['MANHA', 'TARDE', 'NOITE', 'MADRUGADA'].includes(s));
+          if (tokens.length) hrs = [...new Set(tokens)];
+        }
+      }
+      const durRaw = get('duration');
+      const dur = parseDurationSec(durRaw);
+      const durStr = get('duration_string') || (durRaw && durRaw.includes(':') ? durRaw : (dur > 0 ? `${Math.floor(dur / 60)}:${String(dur % 60).padStart(2, '0')}` : ''));
+      const rawUd = get('upload_date');
+      let ud = rawUd;
+      let udIso = get('upload_date_iso');
+      if (!udIso && /^\d{4}-\d{2}-\d{2}$/.test(rawUd)) {
+        udIso = rawUd;
+        ud = rawUd.replace(/-/g, '');
+      }
+      const tipo = get('tipo').toLowerCase() || mapSortOfProgramToTipo(get('sort_of_program'));
       const vObj = {
         id: vid, title: get('title') || vid, duration: dur,
-        duration_string: get('duration_string'),
-        upload_date: get('upload_date'), upload_date_iso: get('upload_date_iso'),
-        channel: get('channel'), channel_id: get('channel_id'),
+        duration_string: durStr,
+        upload_date: ud, upload_date_iso: udIso,
+        channel: get('channel') || get('channel_name'), channel_id: get('channel_id'),
         url: get('url') || `https://www.youtube.com/watch?v=${vid}`,
-        dia: get('dia') || 'TODOS', horarios: hrs,
+        dia: get('dia') || get('day') || 'TODOS', horarios: hrs,
         kids: get('kids').toLowerCase() === 'true',
         musica: get('musica').toLowerCase() === 'true',
         playlist: get('playlist') || 'no', show_name: get('show_name'),
         tv90_channel: canal, tv90_channel_number: numero
       };
+      if (tipo) vObj.tipo = tipo;
       if (!chMap.has(canal)) chMap.set(canal, { canal, numero, videos: [] });
       chMap.get(canal).videos.push(vObj);
     }
@@ -675,38 +1014,43 @@ document.addEventListener('DOMContentLoaded', () => {
 
   let impAnalysis = null;
 
-  function renderImpChecklist() {
-    if (!impAnalysis) return;
-    const q = ($('impChecklistSearch').value || '').trim().toLowerCase();
-    const selCh = impAnalysis.selectedEmissoras;
-    const visible = impAnalysis.entries.filter((e) => {
-      if (e.block === 'lista' && !selCh.has(e.canal)) return false;
-      if (q) {
-        const hay = `${e.label} ${e.sub} ${e.canal || ''} ${e.blockLabel}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      return true;
-    });
-    const maxShow = 250;
-    const slice = visible.slice(0, maxShow);
-    const body = $('impChecklistBody');
-    body.innerHTML = slice.map((e) => `
-      <tr data-uid="${esc(e.uid)}">
-        <td class="col-check"><input type="checkbox" class="imp-cl-chk" ${e.checked ? 'checked' : ''}></td>
-        <td>
-          <div>${esc(e.label)}</div>
-          <div class="title-sub">${esc(e.sub)}</div>
-        </td>
-        <td>${esc(e.blockLabel)}</td>
-        <td><span class="badge ${e.isDup ? 'badge-dup' : 'badge-kids'}">${e.isDup ? 'Duplicado' : 'Novo'}</span></td>
-      </tr>
-    `).join('') + (visible.length > maxShow
-      ? `<tr><td colspan="4" class="empty-cell">Mostrando primeiros ${maxShow} de ${visible.length} itens (use a busca acima para filtrar)</td></tr>`
-      : (!visible.length ? '<tr><td colspan="4" class="empty-cell">Nenhum item com esses filtros</td></tr>' : ''));
+  function getImportDest() {
+    const el = document.querySelector('input[name="importDest"]:checked');
+    return el ? el.value : 'review';
+  }
 
-    const activeCount = impAnalysis.entries.filter(e => (e.block !== 'lista' || selCh.has(e.canal)) && e.checked).length;
-    const totalAvail = impAnalysis.entries.filter(e => e.block !== 'lista' || selCh.has(e.canal)).length;
-    $('btnToggleImpItems').textContent = `${impAnalysis.showChecklist ? '▾' : '▸'} Ver / escolher itens manualmente (${activeCount} de ${totalAvail})`;
+  function updateFileImportControls() {
+    const btn = $('btnConfirmFileImport');
+    if (!impAnalysis) {
+      btn.textContent = 'Importar';
+      return;
+    }
+    const { kind, entries, selectedEmissoras } = impAnalysis;
+    if (kind === 'lista' || kind === 'tsv') {
+      const dest = getImportDest();
+      $('impDestRow').hidden = false;
+      $('impReviewSourceWrap').hidden = dest !== 'review';
+      $('globalImportModeRow').hidden = dest !== 'grade';
+      const includeOther = $('impIncludeOtherSchedule').checked;
+      const newCount = entries.filter(e => e.block === 'lista' && !e.isDup && selectedEmissoras.has(e.canal)).length;
+      const otherCount = entries.filter(e => e.block === 'lista' && e.isOtherSched && selectedEmissoras.has(e.canal)).length;
+      const allCount = entries.filter(e => e.block === 'lista' && selectedEmissoras.has(e.canal)).length;
+      if (dest === 'review') {
+        const sendCount = newCount + (includeOther ? otherCount : 0);
+        btn.textContent = `Enviar ${sendCount} para Revisão`;
+      } else {
+        const mode = document.querySelector('input[name="importMode"]:checked')?.value || 'merge';
+        btn.textContent = mode === 'merge' ? `Importar ${newCount} novos na Grade` : `Importar ${allCount} itens na Grade`;
+      }
+    } else if (kind === 'fontes') {
+      $('impDestRow').hidden = true;
+      $('globalImportModeRow').hidden = false;
+      btn.textContent = 'Importar Fontes';
+    } else {
+      $('impDestRow').hidden = true;
+      $('globalImportModeRow').hidden = true;
+      btn.textContent = 'Restaurar Backup';
+    }
   }
 
   function resetFileImportUI() {
@@ -714,14 +1058,20 @@ document.addEventListener('DOMContentLoaded', () => {
     $('importFileInput').value = '';
     $('fileImportStatus').hidden = true;
     $('fileDetectInfo').hidden = true;
+    $('impDestRow').hidden = true;
+    $('impReviewSourceName').value = '';
+    $('impIncludeOtherSchedule').checked = false;
+    $('impIncludeOtherWrap').hidden = true;
     $('backupPartsBox').hidden = true;
     $('globalImportModeRow').hidden = true;
     $('impEmissorasBox').hidden = true;
-    $('impChecklistToggleRow').hidden = true;
-    $('impChecklistBox').hidden = true;
-    $('impChecklistSearch').value = '';
+    const revRadio = document.querySelector('input[name="importDest"][value="review"]');
+    if (revRadio) revRadio.checked = true;
+    const mergeRadio = document.querySelector('input[name="importMode"][value="merge"]');
+    if (mergeRadio) mergeRadio.checked = true;
     $('btnCancelFileImport').textContent = 'Cancelar';
     $('btnConfirmFileImport').disabled = false;
+    $('btnConfirmFileImport').textContent = 'Importar';
   }
 
   $('btnOpenFileImport').addEventListener('click', () => {
@@ -734,14 +1084,18 @@ document.addEventListener('DOMContentLoaded', () => {
     const det = $('fileDetectInfo');
     const partsBox = $('backupPartsBox');
     const modeRow = $('globalImportModeRow');
+    const destRow = $('impDestRow');
     const emBox = $('impEmissorasBox');
-    const togRow = $('impChecklistToggleRow');
-    const clBox = $('impChecklistBox');
     $('fileImportStatus').hidden = true;
     $('btnCancelFileImport').textContent = 'Cancelar';
-    det.hidden = true; partsBox.hidden = true; modeRow.hidden = true; emBox.hidden = true; togRow.hidden = true; clBox.hidden = true;
+    det.hidden = true; partsBox.hidden = true; modeRow.hidden = true; destRow.hidden = true; emBox.hidden = true;
+    $('impIncludeOtherSchedule').checked = false;
+    $('impIncludeOtherWrap').hidden = true;
     impAnalysis = null;
-    if (!file) return;
+    if (!file) {
+      updateFileImportControls();
+      return;
+    }
 
     try {
       const txt = await file.text();
@@ -759,6 +1113,7 @@ document.addEventListener('DOMContentLoaded', () => {
       }
 
       const existingListaKeys = new Set(state.items.map(it => videoDupKeyClient(it.id, it.canal, it.dia, it.horarios)));
+      const existingListaIds = new Set(state.items.map(it => it.id));
       const snap = (window.TV90_FONTES && window.TV90_FONTES.getSnapshot) ? window.TV90_FONTES.getSnapshot() : { sources: [], pending: [], ignored: [] };
       const existingFontesUrls = new Set((snap.sources || []).map(s => s.url));
       const existingRevIds = new Set((snap.pending || []).map(x => x.id));
@@ -766,22 +1121,30 @@ document.addEventListener('DOMContentLoaded', () => {
 
       const entries = [];
       const emStats = new Map();
-      let uidSeq = 0;
 
-      const addChannels = (channels) => {
+      const addChannels = (channels, checkAllKnownIds) => {
         for (const ch of (channels || [])) {
           const canal = String(ch.canal || 'UNKNOWN');
-          if (!emStats.has(canal)) emStats.set(canal, { canal, numero: ch.numero ?? null, newCnt: 0, dupCnt: 0 });
+          if (!emStats.has(canal)) emStats.set(canal, { canal, numero: ch.numero ?? null, newCnt: 0, dupCnt: 0, otherCnt: 0 });
           const st = emStats.get(canal);
           for (const v of (Array.isArray(ch.videos) ? ch.videos : [])) {
             if (!v || !v.id) continue;
             const k = videoDupKeyClient(v.id, canal, v.dia, v.horarios);
-            const isDup = existingListaKeys.has(k);
-            if (isDup) st.dupCnt++; else st.newCnt++;
+            let isExactDup = false;
+            let isOtherSched = false;
+            if (checkAllKnownIds) {
+              isExactDup = existingListaKeys.has(k) || existingRevIds.has(v.id) || existingIgIds.has(v.id);
+              isOtherSched = !isExactDup && existingListaIds.has(v.id);
+            } else {
+              isExactDup = existingListaKeys.has(k);
+            }
+            const isDup = isExactDup || isOtherSched;
+            if (isOtherSched) st.otherCnt++;
+            else if (isExactDup) st.dupCnt++;
+            else st.newCnt++;
             entries.push({
-              uid: `u_${++uidSeq}`, block: 'lista', blockLabel: `Grade · ${canal}`, canal, numero: ch.numero ?? null,
-              label: v.title || v.id, sub: `${v.id} · ${v.dia || 'TODOS'} · ${(v.horarios || []).join(',')}`,
-              isDup, checked: !isDup, raw: v
+              block: 'lista', canal, numero: ch.numero ?? null,
+              isDup, isExactDup, isOtherSched, raw: v
             });
           }
         }
@@ -794,53 +1157,52 @@ document.addEventListener('DOMContentLoaded', () => {
           if (!s || !s.url) continue;
           const isDup = existingFontesUrls.has(s.url);
           if (isDup) dupCnt++; else newCnt++;
-          entries.push({
-            uid: `u_${++uidSeq}`, block: 'fontes', blockLabel: 'Fontes', canal: '',
-            label: s.name || s.url, sub: s.url, isDup, checked: !isDup, raw: s
-          });
+          entries.push({ block: 'fontes', canal: '', isDup, raw: s });
         }
         return { newCnt, dupCnt };
       };
 
-      const addQueue = (items, block, blockLabel, existingSet) => {
+      const addQueue = (items, block, existingSet) => {
         let newCnt = 0, dupCnt = 0;
         for (const it of (items || [])) {
           if (!it || !it.id) continue;
           const isDup = existingSet.has(it.id);
           if (isDup) dupCnt++; else newCnt++;
-          entries.push({
-            uid: `u_${++uidSeq}`, block, blockLabel, canal: '',
-            label: it.title || it.id, sub: `${it.id} · ${it.sourceName || ''}`,
-            isDup, checked: !isDup, raw: it
-          });
+          entries.push({ block, canal: '', isDup, raw: it });
         }
         return { newCnt, dupCnt };
       };
 
-      let listaNew = 0, listaDup = 0;
+      let listaNew = 0, listaDup = 0, listaOther = 0;
       let fontesCounts = { newCnt: 0, dupCnt: 0 };
       let revCounts = { newCnt: 0, dupCnt: 0 };
       let igCounts = { newCnt: 0, dupCnt: 0 };
 
       if (kind === 'lista' || kind === 'tsv') {
-        addChannels(parsed.channels);
-        for (const s of emStats.values()) { listaNew += s.newCnt; listaDup += s.dupCnt; }
+        addChannels(parsed.channels, true);
+        for (const s of emStats.values()) { listaNew += s.newCnt; listaDup += s.dupCnt; listaOther += s.otherCnt; }
+        const nowBr = new Date().toLocaleDateString('pt-BR');
+        $('impReviewSourceName').value = `${file.name} · ${nowBr}`;
         det.className = 'imp-diag-summary';
         det.hidden = false;
-        det.innerHTML = `<strong>Grade (${kind.toUpperCase()})</strong>: <span style="color:var(--green)">${listaNew} novos</span> · ${listaDup} duplicados já na grade`;
-        modeRow.hidden = false;
+        det.innerHTML = `<strong>Grade (${kind.toUpperCase()})</strong>: <span style="color:var(--green)">${listaNew} novos</span>`
+          + (listaOther ? ` · <span style="color:var(--yellow)">${listaOther} em outra programação</span>` : '')
+          + ` · ${listaDup} duplicados exatos`;
+        if (listaOther > 0) {
+          $('impIncludeOtherWrap').hidden = false;
+          $('impIncludeOtherLbl').textContent = `Incluir ${listaOther} vídeo(s) já na Grade com outra programação (marcar com flag na Revisão)`;
+        }
       } else if (kind === 'fontes') {
         fontesCounts = addFontes(parsed);
         det.className = 'imp-diag-summary';
         det.hidden = false;
         det.innerHTML = `<strong>Lista de Fontes</strong>: <span style="color:var(--green)">${fontesCounts.newCnt} novas</span> · ${fontesCounts.dupCnt} já cadastradas`;
-        modeRow.hidden = false;
       } else if (kind === 'backup') {
-        if (parsed.lista && Array.isArray(parsed.lista.channels)) addChannels(parsed.lista.channels);
+        if (parsed.lista && Array.isArray(parsed.lista.channels)) addChannels(parsed.lista.channels, false);
         for (const s of emStats.values()) { listaNew += s.newCnt; listaDup += s.dupCnt; }
         fontesCounts = addFontes(parsed.fontes);
-        revCounts = addQueue(parsed.review && parsed.review.items, 'review', 'Revisão', existingRevIds);
-        igCounts = addQueue(parsed.ignored && parsed.ignored.items, 'ignored', 'Ignorados', existingIgIds);
+        revCounts = addQueue(parsed.review && parsed.review.items, 'review', existingRevIds);
+        igCounts = addQueue(parsed.ignored && parsed.ignored.items, 'ignored', existingIgIds);
 
         $('impPartListaLbl').textContent = `Grade (${listaNew} novos · ${listaDup} dup)`;
         $('impPartFontesLbl').textContent = `Fontes (${fontesCounts.newCnt} novas · ${fontesCounts.dupCnt} dup)`;
@@ -866,17 +1228,14 @@ document.addEventListener('DOMContentLoaded', () => {
         kind,
         parsed,
         entries,
-        selectedEmissoras: new Set(emStats.keys()),
-        showChecklist: false
+        selectedEmissoras: new Set(emStats.keys())
       };
-      if (entries.length > 0) {
-        togRow.hidden = false;
-        renderImpChecklist();
-      }
+      updateFileImportControls();
     } catch (e) {
       det.className = 'import-status err';
       det.hidden = false;
       det.textContent = e.message || 'Não foi possível ler o arquivo.';
+      updateFileImportControls();
     }
   });
 
@@ -884,42 +1243,17 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!impAnalysis || !e.target.classList.contains('imp-em-chk')) return;
     if (e.target.checked) impAnalysis.selectedEmissoras.add(e.target.value);
     else impAnalysis.selectedEmissoras.delete(e.target.value);
-    renderImpChecklist();
+    updateFileImportControls();
   });
 
-  $('btnToggleImpItems').addEventListener('click', () => {
-    if (!impAnalysis) return;
-    impAnalysis.showChecklist = !impAnalysis.showChecklist;
-    $('impChecklistBox').hidden = !impAnalysis.showChecklist;
-    renderImpChecklist();
+  document.querySelectorAll('input[name="importDest"]').forEach((r) => {
+    r.addEventListener('change', updateFileImportControls);
   });
 
-  $('impChecklistSearch').addEventListener('input', renderImpChecklist);
-
-  $('impChecklistBody').addEventListener('change', (e) => {
-    if (!impAnalysis || !e.target.classList.contains('imp-cl-chk')) return;
-    const uid = e.target.closest('tr[data-uid]')?.dataset.uid;
-    const found = impAnalysis.entries.find(x => x.uid === uid);
-    if (found) found.checked = e.target.checked;
-    renderImpChecklist();
-  });
-
-  const markChecklist = (fn) => {
-    if (!impAnalysis) return;
-    for (const e of impAnalysis.entries) e.checked = fn(e);
-    renderImpChecklist();
-  };
-  $('btnImpMarkNew').addEventListener('click', () => markChecklist(e => !e.isDup));
-  $('btnImpMarkAll').addEventListener('click', () => markChecklist(() => true));
-  $('btnImpMarkNone').addEventListener('click', () => markChecklist(() => false));
+  $('impIncludeOtherSchedule').addEventListener('change', updateFileImportControls);
 
   document.querySelectorAll('input[name="importMode"]').forEach((r) => {
-    r.addEventListener('change', () => {
-      if (!impAnalysis) return;
-      const m = r.value;
-      if (m === 'merge') markChecklist(e => !e.isDup);
-      else markChecklist(() => true);
-    });
+    r.addEventListener('change', updateFileImportControls);
   });
 
   $('fileImportForm').addEventListener('submit', async (e) => {
@@ -932,6 +1266,48 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
     const { kind, parsed, entries, selectedEmissoras } = impAnalysis;
+    const dest = getImportDest();
+    const btn = $('btnConfirmFileImport');
+
+    if ((kind === 'lista' || kind === 'tsv') && dest === 'review') {
+      const includeOtherSchedule = $('impIncludeOtherSchedule').checked;
+      const itemsToReview = entries
+        .filter(e => e.block === 'lista' && selectedEmissoras.has(e.canal) && (!e.isDup || (includeOtherSchedule && e.isOtherSched)))
+        .map(e => ({ ...e.raw, canal: e.canal }));
+      if (!itemsToReview.length) {
+        st.className = 'import-status err';
+        st.hidden = false;
+        st.textContent = 'Nenhum item novo nas emissoras selecionadas para enviar à Revisão.';
+        return;
+      }
+      const sourceName = $('impReviewSourceName').value.trim() || `Importação · ${new Date().toLocaleDateString('pt-BR')}`;
+      btn.disabled = true;
+      btn.textContent = 'Enviando para Revisão...';
+      st.className = 'import-status';
+      st.hidden = false;
+      st.textContent = `Enviando ${itemsToReview.length} itens para a aba Revisão...`;
+      try {
+        const r = await fetch('/api/review/import', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ sourceName, items: itemsToReview, includeOtherSchedule })
+        });
+        const j = await r.json();
+        if (!r.ok || !j.ok) throw new Error(j.erro || 'Erro ao enviar para revisão');
+        closeModal('fileImportModal');
+        if (window.TV90_FONTES && window.TV90_FONTES.openReviewWithSource) {
+          await window.TV90_FONTES.openReviewWithSource(j.sourceName || sourceName);
+        }
+      } catch (err) {
+        st.className = 'import-status err';
+        st.textContent = 'Falha ao enviar para revisão: ' + err.message;
+      } finally {
+        btn.disabled = false;
+        updateFileImportControls();
+      }
+      return;
+    }
+
     const mode = document.querySelector('input[name="importMode"]:checked').value;
     const isBackup = kind === 'backup';
     const parts = isBackup ? {
@@ -956,7 +1332,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const buildFilteredChannels = () => {
       const chMap = new Map();
       for (const e of entries) {
-        if (e.block !== 'lista' || !e.checked || !selectedEmissoras.has(e.canal)) continue;
+        if (e.block !== 'lista' || !selectedEmissoras.has(e.canal)) continue;
+        if (mode === 'merge' && !isBackup && e.isDup) continue;
         if (!chMap.has(e.canal)) chMap.set(e.canal, { canal: e.canal, numero: e.numero, videos: [] });
         chMap.get(e.canal).videos.push(e.raw);
       }
@@ -968,20 +1345,19 @@ document.addEventListener('DOMContentLoaded', () => {
       payloadObj = { channels: buildFilteredChannels() };
     } else if (kind === 'fontes') {
       const base = Array.isArray(parsed) ? {} : { ...parsed };
-      base.sources = entries.filter(e => e.block === 'fontes' && e.checked).map(e => e.raw);
+      base.sources = entries.filter(e => e.block === 'fontes').map(e => e.raw);
       payloadObj = base;
     } else if (kind === 'backup') {
       payloadObj = {
         type: 'tv90-backup',
         version: 1,
         lista: parts.lista ? { ...(parsed.lista || {}), channels: buildFilteredChannels() } : undefined,
-        fontes: parts.fontes ? { ...(parsed.fontes || {}), sources: entries.filter(e => e.block === 'fontes' && e.checked).map(e => e.raw) } : undefined,
-        review: parts.review ? { items: entries.filter(e => e.block === 'review' && e.checked).map(e => e.raw) } : undefined,
-        ignored: parts.ignored ? { items: entries.filter(e => e.block === 'ignored' && e.checked).map(e => e.raw) } : undefined
+        fontes: parts.fontes ? { ...(parsed.fontes || {}), sources: entries.filter(e => e.block === 'fontes').map(e => e.raw) } : undefined,
+        review: parts.review ? { items: entries.filter(e => e.block === 'review').map(e => e.raw) } : undefined,
+        ignored: parts.ignored ? { items: entries.filter(e => e.block === 'ignored').map(e => e.raw) } : undefined
       };
     }
 
-    const btn = $('btnConfirmFileImport');
     btn.disabled = true;
     btn.textContent = 'Importando...';
     st.className = 'import-status';
@@ -1015,7 +1391,7 @@ document.addEventListener('DOMContentLoaded', () => {
       st.textContent = 'Falha ao importar: ' + err.message;
     } finally {
       btn.disabled = false;
-      btn.textContent = 'Importar selecionados';
+      updateFileImportControls();
     }
   });
 
@@ -1069,7 +1445,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 
-  $('btnApplyDefaults').addEventListener('click', () => {
+  const applyImpDefaults = (onlySelected) => {
     const c = $('impDefCanal').value;
     const d = $('impDefDia').value;
     const s = $('impDefShow').value.trim();
@@ -1077,6 +1453,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const k = $('impDefKids').checked;
     const m = $('impDefMusica').checked;
     $('impTableBody').querySelectorAll('tr').forEach((tr) => {
+      if (onlySelected && !tr.querySelector('.imp-row-chk').checked) return;
       tr.querySelector('.imp-row-canal').value = c;
       tr.querySelector('.imp-row-dia').value = d;
       tr.querySelector('.imp-row-show').value = s;
@@ -1084,7 +1461,9 @@ document.addEventListener('DOMContentLoaded', () => {
       tr.querySelector('.imp-row-kids').checked = k;
       tr.querySelector('.imp-row-mus').checked = m;
     });
-  });
+  };
+  $('btnApplyDefaults').addEventListener('click', () => applyImpDefaults(false));
+  $('btnApplySelected').addEventListener('click', () => applyImpDefaults(true));
 
   $('chkImpAll').addEventListener('change', (e) => {
     const on = e.target.checked;
@@ -1093,6 +1472,12 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   $('impTableBody').addEventListener('change', (e) => {
     if (e.target.classList.contains('imp-row-chk')) updateCommitButtonCount();
+  });
+  $('impTableBody').addEventListener('click', (e) => {
+    if (!e.target.closest('.imp-play')) return;
+    const tr = e.target.closest('tr[data-idx]');
+    const base = tr ? state.probedEntries[Number(tr.dataset.idx)] : null;
+    if (base) openPreview({ ...base, canal: tr.querySelector('.imp-row-canal')?.value || 'Novo' });
   });
 
   $('btnCommitImport').addEventListener('click', async () => {
@@ -1155,12 +1540,36 @@ document.addEventListener('DOMContentLoaded', () => {
       applyFiltersAndSort();
     }, 150);
   });
+  if ($('btnGradeRegex')) {
+    $('btnGradeRegex').addEventListener('click', () => {
+      state.filters.searchRegex = !state.filters.searchRegex;
+      $('btnGradeRegex').classList.toggle('active', state.filters.searchRegex);
+      $('btnGradeRegex').setAttribute('aria-pressed', String(state.filters.searchRegex));
+      state.page = 1;
+      applyFiltersAndSort();
+    });
+  }
+
+  bindDurationPopover({
+    btnId: 'btnGradeDurOpen',
+    popId: 'gradeDurPopover',
+    minId: 'gradeDurMin',
+    maxId: 'gradeDurMax',
+    applyId: 'btnGradeDurApply',
+    onApply: (spec) => {
+      if (!state.filters.durations.some(e => e.val === spec)) {
+        state.filters.durations.push({ val: spec, neg: false });
+        state.page = 1;
+        applyFiltersAndSort();
+      }
+    }
+  });
 
   const bindAdder = (selectId, filterKey) => {
     $(selectId).addEventListener('change', (e) => {
       const val = e.target.value;
-      if (val && !state.filters[filterKey].includes(val)) {
-        state.filters[filterKey].push(val);
+      if (val && !state.filters[filterKey].some(x => x.val === val)) {
+        state.filters[filterKey].push({ val, neg: false });
         state.page = 1;
         applyFiltersAndSort();
       }
@@ -1171,33 +1580,53 @@ document.addEventListener('DOMContentLoaded', () => {
   bindAdder('addDiaFilter', 'dias');
   bindAdder('addHorarioFilter', 'horarios');
   bindAdder('addFlagFilter', 'flags');
+  bindAdder('addTipoFilter', 'tipos');
 
   $('activePills').addEventListener('click', (e) => {
-    const btn = e.target.closest('button[data-cat]');
-    if (!btn) return;
-    const { cat, val } = btn.dataset;
-    state.filters[cat] = state.filters[cat].filter(v => v !== val);
-    state.page = 1;
-    applyFiltersAndSort();
+    const rmBtn = e.target.closest('button.pill-rm[data-cat]');
+    if (rmBtn) {
+      e.stopPropagation();
+      const { cat, val } = rmBtn.dataset;
+      state.filters[cat] = state.filters[cat].filter(x => x.val !== val);
+      state.page = 1;
+      applyFiltersAndSort();
+      return;
+    }
+    const pill = e.target.closest('.pill[data-cat]');
+    if (pill) {
+      const { cat, val } = pill.dataset;
+      const item = state.filters[cat].find(x => x.val === val);
+      if (item) {
+        item.neg = !item.neg;
+        state.page = 1;
+        applyFiltersAndSort();
+      }
+    }
   });
 
   $('btnClearFilters').addEventListener('click', () => {
-    state.filters = { search: '', canais: [], dias: [], horarios: [], flags: [], programas: [], deadOnly: false };
+    state.filters = {
+      search: '', searchRegex: state.filters.searchRegex, durations: [],
+      canais: [], dias: [], horarios: [], flags: [], tipos: [], programas: [], ytChannels: [], deadOnly: false
+    };
     $('searchInput').value = '';
+    setSearchErrorUI($('searchInput'), null);
     $('addProgramaFilter').value = '';
+    if ($('addYtChanFilter')) $('addYtChanFilter').value = '';
     if ($('btnDeadOnly')) $('btnDeadOnly').classList.remove('active');
     state.page = 1;
     applyFiltersAndSort();
   });
 
-  // Checar links mortos
+  // Checar Erros
   let deadPollTimer = null;
   function renderDeadStatus(st) {
     state.deadIds = new Set(st.deadIds || []);
+    state.deadReasons = (st.reasons && typeof st.reasons === 'object') ? st.reasons : {};
     const btnOnly = $('btnDeadOnly');
     if (state.deadIds.size > 0) {
       btnOnly.hidden = false;
-      btnOnly.textContent = `Indisponíveis (${state.deadIds.size})`;
+      btnOnly.textContent = `Erros (${state.deadIds.size})`;
     } else {
       btnOnly.hidden = true;
       state.filters.deadOnly = false;
@@ -1206,16 +1635,13 @@ document.addEventListener('DOMContentLoaded', () => {
     const banner = $('deadCheckBanner');
     if (st.running) {
       banner.hidden = false;
-      banner.textContent = `Verificando links no YouTube: ${st.checked} / ${st.total} · ${st.deadCount} indisponível(is) até agora...`;
+      banner.innerHTML = `<span>Verificando vídeos no YouTube: ${st.checked} / ${st.total} · ${st.deadCount} erro(s) até agora...</span>`
+        + `<button type="button" class="btn-icon dead-cancel-btn" id="btnCancelDeadCheck" title="Interromper e salvar erros encontrados" aria-label="Interromper checagem">✕</button>`;
       $('btnDeadCheck').disabled = true;
     } else {
       $('btnDeadCheck').disabled = false;
-      if (st.checkedAt) {
-        banner.hidden = false;
-        banner.textContent = `Última checagem: ${st.deadIds.length} link(s) indisponível(is) de ${st.total || state.items.length}. Nenhum vídeo foi apagado automaticamente.`;
-      } else {
-        banner.hidden = true;
-      }
+      banner.hidden = true;
+      banner.innerHTML = '';
     }
     applyFiltersAndSort();
   }
@@ -1228,10 +1654,25 @@ document.addEventListener('DOMContentLoaded', () => {
     } catch (e) {}
   }
   pollDeadCheck();
-  $('btnDeadCheck').addEventListener('click', async () => {
-    await fetch('/api/lista/dead-check', { method: 'POST' });
+  $('deadCheckBanner').addEventListener('click', async (e) => {
+    if (!e.target.closest('#btnCancelDeadCheck')) return;
+    const btn = e.target.closest('#btnCancelDeadCheck');
+    btn.disabled = true;
+    await fetch('/api/lista/dead-check', { method: 'DELETE' });
     await pollDeadCheck();
-    if (!deadPollTimer) deadPollTimer = setInterval(pollDeadCheck, 1500);
+  });
+  $('btnDeadCheck').addEventListener('click', () => {
+    openConfirmDialog({
+      title: 'Checar Erros',
+      message: 'Deseja verificar no YouTube quais vídeos do catálogo estão indisponíveis ou com erro de embed?',
+      confirmText: 'Iniciar checagem',
+      confirmClass: 'btn-pri',
+      onConfirm: async () => {
+        await fetch('/api/lista/dead-check', { method: 'POST' });
+        await pollDeadCheck();
+        if (!deadPollTimer) deadPollTimer = setInterval(pollDeadCheck, 1500);
+      }
+    });
   });
   $('btnDeadOnly').addEventListener('click', () => {
     state.filters.deadOnly = !state.filters.deadOnly;
@@ -1306,6 +1747,19 @@ document.addEventListener('DOMContentLoaded', () => {
     e.target.classList.remove('is-keep');
   });
 
+  // Toggle das pills no Modal Editar Vídeos
+  $('editForm').addEventListener('click', (e) => {
+    const pill = e.target.closest('.edit-pill');
+    if (!pill) return;
+    const isMulti = pill.dataset.multi === '1';
+    const cur = pill.dataset.state || 'no';
+    if (isMulti) {
+      pill.dataset.state = cur === 'keep' ? 'yes' : (cur === 'yes' ? 'no' : 'keep');
+    } else {
+      pill.dataset.state = cur === 'yes' ? 'no' : 'yes';
+    }
+  });
+
   // Salvar edição (único ou lote)
   $('editForm').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -1315,31 +1769,56 @@ document.addEventListener('DOMContentLoaded', () => {
     if (state.editKeys.length === 1 || $('editShow').dataset.touched === '1') {
       patch.show_name = $('editShow').value.trim();
     }
-    if (!$('editKids').indeterminate) patch.kids = $('editKids').checked;
-    if (!$('editMusica').indeterminate) patch.musica = $('editMusica').checked;
+    const tipoVal = $('editTipo').value;
+    if (tipoVal !== '__keep__') {
+      patch.tipo = tipoVal;
+    }
+    const applyShowTipo = $('editTipoApplyShow').checked && tipoVal !== '__keep__';
+    const kidsState = $('editKids').dataset.state;
+    const musicaState = $('editMusica').dataset.state;
+    if (kidsState !== 'keep') patch.kids = kidsState === 'yes';
+    if (musicaState !== 'keep') patch.musica = musicaState === 'yes';
 
-    const hrInps = [...$('editHorarios').querySelectorAll('input')];
-    const hasIndet = hrInps.some(i => i.indeterminate);
-    if (hasIndet) {
-      const add = hrInps.filter(i => !i.indeterminate && i.checked).map(i => i.value);
-      const remove = hrInps.filter(i => !i.indeterminate && !i.checked).map(i => i.value);
+    const hrPills = [...$('editHorarios').querySelectorAll('.edit-pill')];
+    const hasKeep = hrPills.some(p => p.dataset.state === 'keep');
+    if (hasKeep) {
+      const add = hrPills.filter(p => p.dataset.state === 'yes').map(p => p.dataset.hr);
+      const remove = hrPills.filter(p => p.dataset.state === 'no').map(p => p.dataset.hr);
       if (add.length || remove.length) patch.horariosDelta = { add, remove };
     } else {
-      const hs = hrInps.filter(i => i.checked).map(i => i.value);
+      const hs = hrPills.filter(p => p.dataset.state === 'yes').map(p => p.dataset.hr);
       if (hs.length) patch.horarios = hs;
     }
 
-    if (!Object.keys(patch).length) return closeModal('editModal');
+    if (!Object.keys(patch).length && !applyShowTipo) return closeModal('editModal');
     const btn = $('btnSaveEdit');
     btn.disabled = true;
     try {
-      const r = await fetch('/api/lista/bulk', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ keys: state.editKeys, patch })
-      });
-      const j = await r.json();
-      if (!r.ok || !j.ok) throw new Error(j.erro || 'Erro ao salvar');
+      if (Object.keys(patch).length) {
+        const r = await fetch('/api/lista/bulk', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ keys: state.editKeys, patch })
+        });
+        const j = await r.json();
+        if (!r.ok || !j.ok) throw new Error(j.erro || 'Erro ao salvar');
+      }
+      if (applyShowTipo) {
+        const showNames = patch.show_name !== undefined
+          ? (patch.show_name ? [patch.show_name] : [])
+          : [...new Set(state.editKeys.map(k => (state.items.find(x => x.key === k) || {}).show_name || '').map(s => s.trim()).filter(Boolean))];
+        if (showNames.length) {
+          const map = {};
+          showNames.forEach(sn => { map[sn] = tipoVal; });
+          const r2 = await fetch('/api/lista/show-types', {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ map })
+          });
+          const j2 = await r2.json();
+          if (!r2.ok || !j2.ok) throw new Error(j2.erro || 'Erro ao salvar tipo do programa');
+        }
+      }
       state.selected.clear();
       closeModal('editModal');
       await fetchCatalog();
@@ -1388,6 +1867,7 @@ document.addEventListener('DOMContentLoaded', () => {
       canal: $('prevRevCanal').value,
       dia: $('prevRevDia').value,
       show_name: $('prevRevShow').value.trim(),
+      tipo: $('prevRevTipo') ? $('prevRevTipo').value : (baseItem.tipo || ''),
       horarios: hrs.length ? hrs : ['MANHA', 'TARDE', 'NOITE'],
       kids: $('prevRevKids').checked,
       musica: $('prevRevMusica').checked,
@@ -1412,12 +1892,381 @@ document.addEventListener('DOMContentLoaded', () => {
     await h.onDelete();
   });
 
-  // Fechar modais e dropdown
+  // Aba Canais (sort, paginação, pills, métricas e edição via lápis)
+  const canaisState = {
+    items: [],
+    search: '',
+    status: 'all',
+    editingCanal: null,
+    sort: { key: 'numero', dir: 'asc' },
+    page: 1,
+    pageSize: 50,
+  };
+
+  function formatHours(sec) {
+    const s = Math.max(0, Math.floor(Number(sec) || 0));
+    if (!s) return '—';
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    return h > 0 ? `${h}h ${m}m` : `${m}m`;
+  }
+
+  function buildCanaisMetrics() {
+    const map = new Map();
+    const dias = ['DOM', 'SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SAB'];
+    for (const it of state.items) {
+      let m = map.get(it.canal);
+      if (!m) {
+        m = {
+          progs: new Set(),
+          dur: 0,
+          hrs: { MANHA: 0, TARDE: 0, NOITE: 0, MADRUGADA: 0 },
+          dias: { DOM: 0, SEG: 0, TER: 0, QUA: 0, QUI: 0, SEX: 0, SAB: 0 },
+          dead: 0,
+          vinhetas: 0
+        };
+        map.set(it.canal, m);
+      }
+      if (it.show_name) m.progs.add(it.show_name.trim());
+      m.dur += Number(it.duration) || 0;
+      for (const h of (it.horarios || [])) {
+        if (m.hrs[h] !== undefined) m.hrs[h]++;
+      }
+      for (const d of dias) {
+        if (dayMatches(it.dia, d)) m.dias[d]++;
+      }
+      if (state.deadIds.has(it.id)) m.dead++;
+      if (it.effectiveTipo === 'vinheta') m.vinhetas++;
+    }
+    return map;
+  }
+
+  function renderCanaisTab() {
+    const tbody = $('canaisListBody');
+    if (!tbody) return;
+    const metrics = buildCanaisMetrics();
+    const q = canaisState.search.trim();
+    const compiledCanais = compileSearch(q, !!canaisState.searchRegex);
+    setSearchErrorUI($('canaisSearchInput'), compiledCanais.error);
+    const stFilter = canaisState.status;
+
+    const list = canaisState.items
+      .map((c) => {
+        const m = metrics.get(c.canal);
+        return {
+          ...c,
+          programas: m ? m.progs.size : 0,
+          totalDuration: m ? m.dur : 0,
+          hrs: m ? m.hrs : { MANHA: 0, TARDE: 0, NOITE: 0, MADRUGADA: 0 },
+          dias: m ? m.dias : { DOM: 0, SEG: 0, TER: 0, QUA: 0, QUI: 0, SEX: 0, SAB: 0 },
+          deadCount: m ? m.dead : 0,
+          vinhetas: m ? m.vinhetas : 0,
+        };
+      })
+      .filter((c) => {
+        const ativo = c.ativo !== false;
+        if (stFilter === 'active' && !ativo) return false;
+        if (stFilter === 'inactive' && ativo) return false;
+        if (q) {
+          const hay = `${c.canal || ''} ${c.numero ?? ''}`;
+          if (!compiledCanais.match(hay)) return false;
+        }
+        return true;
+      });
+
+    const { key, dir } = canaisState.sort;
+    const mul = dir === 'asc' ? 1 : -1;
+    list.sort((a, b) => {
+      if (key === 'numero') {
+        const na = a.numero !== null && a.numero !== undefined && a.numero !== '' ? Number(a.numero) : 999999;
+        const nb = b.numero !== null && b.numero !== undefined && b.numero !== '' ? Number(b.numero) : 999999;
+        if (na !== nb) return (na - nb) * mul;
+        return String(a.canal || '').localeCompare(String(b.canal || ''), 'pt-BR', { sensitivity: 'base' }) * mul;
+      }
+      if (key === 'count' || key === 'programas' || key === 'totalDuration' || key === 'deadCount' || key === 'vinhetas') {
+        return ((a[key] || 0) - (b[key] || 0)) * mul;
+      }
+      if (key === 'ativo') return ((a.ativo !== false ? 1 : 0) - (b.ativo !== false ? 1 : 0)) * mul;
+      return String(a.canal || '').localeCompare(String(b.canal || ''), 'pt-BR', { sensitivity: 'base' }) * mul;
+    });
+
+    document.querySelectorAll('#canaisTable thead th[data-csort]').forEach((th) => {
+      const ind = th.querySelector('.sort-ind');
+      if (th.dataset.csort === key) {
+        th.classList.add('sorted');
+        if (ind) ind.textContent = dir === 'asc' ? '▲' : '▼';
+      } else {
+        th.classList.remove('sorted');
+        if (ind) ind.textContent = '';
+      }
+    });
+
+    const total = list.length;
+    const maxPage = Math.max(1, Math.ceil(total / canaisState.pageSize));
+    if (canaisState.page > maxPage) canaisState.page = maxPage;
+    const start = (canaisState.page - 1) * canaisState.pageSize;
+    const pageItems = list.slice(start, start + canaisState.pageSize);
+
+    $('canaisPageInfo').textContent = `${total} ${total === 1 ? 'canal' : 'canais'}`;
+    $('canaisPageIndicator').textContent = `${canaisState.page} / ${maxPage}`;
+    $('btnCanaisPrevPage').disabled = canaisState.page <= 1;
+    $('btnCanaisNextPage').disabled = canaisState.page >= maxPage;
+
+    if (!pageItems.length) {
+      tbody.innerHTML = '<tr><td colspan="11" class="empty-cell">Nenhum canal encontrado.</td></tr>';
+      return;
+    }
+
+    const slotCls = (n, avg) => {
+      if (n === 0) return ' off';
+      const ratio = avg > 0 ? n / avg : 0;
+      if (ratio < 0.5) return ' crit';
+      if (ratio < 0.85) return ' low';
+      return '';
+    };
+    const diasHtml = (dias, totalCount) => {
+      const keys = [['DOM', 'D'], ['SEG', 'S'], ['TER', 'T'], ['QUA', 'Q'], ['QUI', 'Q'], ['SEX', 'S'], ['SAB', 'S']];
+      const avg = keys.reduce((s, [k]) => s + (dias[k] || 0), 0) / 7;
+      return keys.map(([k, lbl]) => {
+        const n = dias[k] || 0;
+        const pct = totalCount > 0 ? Math.round((n / totalCount) * 100) : 0;
+        return `<span class="cov-badge${slotCls(n, avg)}" title="${k}: ${n} vídeo(s) (${pct}%)">${lbl}</span>`;
+      }).join('');
+    };
+    const covHtml = (hrs, totalCount) => {
+      const keys = [['MANHA', 'M'], ['TARDE', 'T'], ['NOITE', 'N'], ['MADRUGADA', 'Md']];
+      const avg = keys.reduce((s, [k]) => s + (hrs[k] || 0), 0) / 4;
+      return keys.map(([k, lbl]) => {
+        const n = hrs[k] || 0;
+        const pct = totalCount > 0 ? Math.round((n / totalCount) * 100) : 0;
+        return `<span class="cov-badge${slotCls(n, avg)}" title="${k}: ${n} vídeo(s) (${pct}%)">${lbl}</span>`;
+      }).join('');
+    };
+
+    tbody.innerHTML = pageItems.map((c) => {
+      const isEditing = canaisState.editingCanal === c.canal;
+      const canalCell = isEditing
+        ? `<input type="text" class="ch-edit-name ch-inline-input" value="${esc(c.canal)}">`
+        : `<span class="badge ${canalClass(c.canal)}">${esc(c.canal)}</span>`;
+      const numCell = isEditing
+        ? `<input type="number" class="ch-edit-num ch-num-input" value="${c.numero ?? ''}" min="1" max="999" placeholder="—">`
+        : (c.numero ?? '—');
+      const deadCell = c.deadCount > 0
+        ? `<button type="button" class="title-link ch-filter-dead" style="color:#fca5a5" title="Ver erros de ${esc(c.canal)}">${c.deadCount}</button>`
+        : '0';
+      const actionsCell = isEditing
+        ? `<button type="button" class="btn-icon ch-save" title="Salvar alterações">💾</button>
+           <button type="button" class="btn-icon ch-cancel" title="Cancelar">✕</button>`
+        : `<button type="button" class="btn-icon ch-edit-btn" title="Editar canal">✎</button>
+           <button type="button" class="btn-icon ch-del" title="Excluir canal">🗑</button>`;
+      return `<tr data-canal="${esc(c.canal)}">
+        <td><input type="checkbox" class="ch-edit-ativo" ${c.ativo !== false ? 'checked' : ''} title="Ativar/desativar canal na TV"></td>
+        <td>${canalCell}</td>
+        <td>${numCell}</td>
+        <td><button type="button" class="title-link ch-filter-videos" title="Filtrar Grade Atual por ${esc(c.canal)}">${c.count || 0}</button></td>
+        <td>${deadCell}</td>
+        <td>${formatHours(c.totalDuration)}</td>
+        <td><div class="cov-badges">${diasHtml(c.dias, c.count || 0)}</div></td>
+        <td><div class="cov-badges">${covHtml(c.hrs, c.count || 0)}</div></td>
+        <td>${c.programas}</td>
+        <td>${c.vinhetas}</td>
+        <td class="col-actions" style="white-space:nowrap">${actionsCell}</td>
+      </tr>`;
+    }).join('');
+  }
+
+  async function loadCanaisTab() {
+    const tbody = $('canaisListBody');
+    if (tbody && !canaisState.items.length) {
+      tbody.innerHTML = '<tr><td colspan="11" class="empty-cell">Carregando canais...</td></tr>';
+    }
+    try {
+      const r = await fetch('/api/canais', { cache: 'no-store' });
+      const j = await r.json();
+      canaisState.items = j.channels || [];
+      if ($('tabBadgeCanais')) $('tabBadgeCanais').textContent = canaisState.items.length;
+      renderCanaisTab();
+    } catch (err) {
+      if (tbody) tbody.innerHTML = `<tr><td colspan="11" class="empty-cell">Erro: ${esc(err.message)}</td></tr>`;
+    }
+  }
+  window._loadCanaisTab = loadCanaisTab;
+
+  document.querySelectorAll('#canaisTable thead th[data-csort]').forEach((th) => {
+    th.addEventListener('click', () => {
+      const k = th.dataset.csort;
+      if (canaisState.sort.key === k) {
+        canaisState.sort.dir = canaisState.sort.dir === 'asc' ? 'desc' : 'asc';
+      } else {
+        canaisState.sort = { key: k, dir: 'asc' };
+      }
+      renderCanaisTab();
+    });
+  });
+
+  if ($('canaisSearchInput')) {
+    $('canaisSearchInput').addEventListener('input', (e) => {
+      canaisState.search = e.target.value;
+      canaisState.page = 1;
+      renderCanaisTab();
+    });
+  }
+  if ($('btnCanaisRegex')) {
+    $('btnCanaisRegex').addEventListener('click', () => {
+      canaisState.searchRegex = !canaisState.searchRegex;
+      $('btnCanaisRegex').classList.toggle('active', canaisState.searchRegex);
+      $('btnCanaisRegex').setAttribute('aria-pressed', String(canaisState.searchRegex));
+      canaisState.page = 1;
+      renderCanaisTab();
+    });
+  }
+  if ($('canaisStatusPills')) {
+    $('canaisStatusPills').addEventListener('click', (e) => {
+      const btn = e.target.closest('.status-pill[data-status]');
+      if (!btn) return;
+      canaisState.status = btn.dataset.status;
+      canaisState.page = 1;
+      $('canaisStatusPills').querySelectorAll('.status-pill').forEach(b => b.classList.toggle('active', b === btn));
+      renderCanaisTab();
+    });
+  }
+  if ($('canaisPageSizeSelect')) {
+    $('canaisPageSizeSelect').addEventListener('change', (e) => {
+      canaisState.pageSize = Number(e.target.value) || 50;
+      canaisState.page = 1;
+      renderCanaisTab();
+    });
+  }
+  if ($('btnCanaisPrevPage')) {
+    $('btnCanaisPrevPage').addEventListener('click', () => {
+      if (canaisState.page > 1) { canaisState.page--; renderCanaisTab(); }
+    });
+  }
+  if ($('btnCanaisNextPage')) {
+    $('btnCanaisNextPage').addEventListener('click', () => {
+      canaisState.page++;
+      renderCanaisTab();
+    });
+  }
+
+  $('newCanalForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const canal = $('newCanalNome').value.trim();
+    const numRaw = $('newCanalNumero').value.trim();
+    const numero = numRaw === '' ? null : Number(numRaw);
+    const ativo = true;
+    if (!canal) return;
+    try {
+      const r = await fetch('/api/canais', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ canal, numero, ativo })
+      });
+      const j = await r.json();
+      if (!r.ok || !j.ok) throw new Error(j.erro || 'Erro ao criar canal');
+      $('newCanalNome').value = '';
+      $('newCanalNumero').value = '';
+      await loadCanaisTab();
+      await fetchCatalog();
+    } catch (err) {
+      alert(err.message);
+    }
+  });
+
+  $('canaisListBody').addEventListener('change', async (e) => {
+    if (!e.target.classList.contains('ch-edit-ativo')) return;
+    const tr = e.target.closest('tr[data-canal]');
+    if (!tr) return;
+    const orig = tr.dataset.canal;
+    const ativo = e.target.checked;
+    try {
+      const r = await fetch('/api/canais/' + encodeURIComponent(orig), {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ativo })
+      });
+      const j = await r.json();
+      if (!r.ok || !j.ok) throw new Error(j.erro || 'Erro ao atualizar status');
+      const item = canaisState.items.find(x => x.canal === orig);
+      if (item) item.ativo = ativo;
+      await fetchCatalog();
+    } catch (err) {
+      e.target.checked = !ativo;
+      alert(err.message);
+    }
+  });
+
+  $('canaisListBody').addEventListener('click', async (e) => {
+    const tr = e.target.closest('tr[data-canal]');
+    if (!tr) return;
+    const orig = tr.dataset.canal;
+    if (e.target.closest('.ch-filter-videos')) {
+      state.filters.canais = [{ val: orig, neg: false }];
+      state.filters.deadOnly = false;
+      if ($('btnDeadOnly')) $('btnDeadOnly').classList.remove('active');
+      state.page = 1;
+      applyFiltersAndSort();
+      if (typeof window.TV90_SWITCH_TAB === 'function') window.TV90_SWITCH_TAB('grade');
+      return;
+    }
+    if (e.target.closest('.ch-filter-dead')) {
+      state.filters.canais = [{ val: orig, neg: false }];
+      state.filters.deadOnly = true;
+      if ($('btnDeadOnly')) $('btnDeadOnly').classList.add('active');
+      state.page = 1;
+      applyFiltersAndSort();
+      if (typeof window.TV90_SWITCH_TAB === 'function') window.TV90_SWITCH_TAB('grade');
+      return;
+    }
+    if (e.target.closest('.ch-edit-btn')) {
+      canaisState.editingCanal = orig;
+      renderCanaisTab();
+      const inp = $('canaisListBody').querySelector('.ch-edit-name');
+      if (inp) inp.focus();
+      return;
+    }
+    if (e.target.closest('.ch-cancel')) {
+      canaisState.editingCanal = null;
+      renderCanaisTab();
+      return;
+    }
+    if (e.target.closest('.ch-save')) {
+      const canal = tr.querySelector('.ch-edit-name').value.trim();
+      const numRaw = tr.querySelector('.ch-edit-num').value.trim();
+      const numero = numRaw === '' ? null : Number(numRaw);
+      const ativo = tr.querySelector('.ch-edit-ativo').checked;
+      try {
+        const r = await fetch('/api/canais/' + encodeURIComponent(orig), {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ canal, numero, ativo })
+        });
+        const j = await r.json();
+        if (!r.ok || !j.ok) throw new Error(j.erro || 'Erro ao atualizar canal');
+        canaisState.editingCanal = null;
+        await loadCanaisTab();
+        await fetchCatalog();
+      } catch (err) {
+        alert(err.message);
+      }
+    } else if (e.target.closest('.ch-del')) {
+      window.TV90_MGR.confirmDelete(
+        `Tem certeza que deseja excluir o canal "${orig}"? Se tiver vídeos, eles serão movidos para UNKNOWN.`,
+        async () => {
+          const r = await fetch('/api/canais/' + encodeURIComponent(orig) + '?force=1', { method: 'DELETE' });
+          const j = await r.json();
+          if (!r.ok || !j.ok) throw new Error(j.erro || 'Erro ao excluir canal');
+          canaisState.editingCanal = null;
+          await loadCanaisTab();
+          await fetchCatalog();
+        }
+      );
+    }
+  });
+
+  // Fechar modais (apenas botão fechar/cancelar ou Esc) e dropdown
   document.querySelectorAll('[data-close]').forEach((el) => {
     el.addEventListener('click', () => closeModal(el.dataset.close));
-  });
-  document.querySelectorAll('.modal-backdrop').forEach((bd) => {
-    bd.addEventListener('click', (e) => { if (e.target === bd) closeModal(bd.id); });
   });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
@@ -1433,6 +2282,7 @@ window.TV90_MGR = {
   esc,
   canalClass,
   horarioClass,
+  horarioShort,
   diaClass,
   ytChannelUrl,
   openPreview,
@@ -1440,10 +2290,25 @@ window.TV90_MGR = {
   closeModal,
   renderBulkBar,
   attachAutocomplete,
+  compileSearch,
+  matchPillFilter,
+  durationMatches,
+  formatDurLabel,
+  setSearchErrorUI,
+  bindDurationPopover,
+  dayMatches,
+  flagMatches,
+  flagPillClass,
   getProgramas: () => state.programas,
   getChannels: () => state.channels,
   refreshCatalog: fetchCatalog,
+  loadCanaisTab: () => window._loadCanaisTab && window._loadCanaisTab(),
   confirmDelete(message, onConfirm) {
+    const h3 = document.querySelector('#deleteModal .modal-head h3');
+    if (h3) h3.textContent = 'Confirmar exclusão';
+    const btn = $('btnConfirmDelete');
+    btn.textContent = 'Excluir definitivamente';
+    btn.className = 'btn btn-danger';
     $('deleteMessage').textContent = message;
     customConfirmFn = onConfirm;
     openModal('deleteModal');

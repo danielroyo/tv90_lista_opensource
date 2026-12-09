@@ -8,6 +8,13 @@ function normText(s) {
   return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 }
 
+function videoDupKey(id, canal, dia, horarios) {
+  const hrs = Array.isArray(horarios) && horarios.length
+    ? [...new Set(horarios.map(h => String(h).trim().toUpperCase()).filter(Boolean))].sort().join(',')
+    : 'MANHA,NOITE,TARDE';
+  return `${String(id || '').trim()}|${String(canal || 'UNKNOWN').trim().toUpperCase()}|${String(dia || 'TODOS').trim().toUpperCase()}|${hrs}`;
+}
+
 function readJsonSafe(file, fallback) {
   try {
     if (fs.existsSync(file)) return JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -52,7 +59,8 @@ function createFontesManager({ dataDir, getListaData, addVideosToLista, runYtDlp
   if (!Array.isArray(fontesData.globalRules)) fontesData.globalRules = [];
   let reviewData = readJsonSafe(REVIEW_FILE, { items: [] });
   let ignoredData = readJsonSafe(IGNORED_FILE, { items: [] });
-  let deadData = readJsonSafe(DEAD_FILE, { checkedAt: null, deadIds: [] });
+  let deadData = readJsonSafe(DEAD_FILE, { checkedAt: null, deadIds: [], reasons: {} });
+  if (!deadData.reasons || typeof deadData.reasons !== 'object') deadData.reasons = {};
 
   const saveFontes = () => { try { writeJsonAtomic(FONTES_FILE, fontesData); } catch (e) { log('erro salvar fontes:', e.message); } };
   const saveReview = () => { try { writeJsonAtomic(REVIEW_FILE, reviewData); } catch (e) { log('erro salvar review:', e.message); } };
@@ -76,6 +84,7 @@ function createFontesManager({ dataDir, getListaData, addVideosToLista, runYtDlp
     total: 0,
     deadCount: (deadData.deadIds || []).length,
     deadIds: deadData.deadIds || [],
+    reasons: deadData.reasons || {},
     checkedAt: deadData.checkedAt || null
   };
 
@@ -254,9 +263,15 @@ function createFontesManager({ dataDir, getListaData, addVideosToLista, runYtDlp
     }
     const prevDead = Array.isArray(deadData.deadIds) ? deadData.deadIds : [];
     const nextDead = prevDead.filter(id => present.has(id));
-    let changed = nextDead.length !== prevDead.length;
+    const prevReasons = deadData.reasons && typeof deadData.reasons === 'object' ? deadData.reasons : {};
+    const nextReasons = {};
+    for (const id of nextDead) {
+      if (prevReasons[id]) nextReasons[id] = prevReasons[id];
+    }
+    let changed = nextDead.length !== prevDead.length || Object.keys(prevReasons).length !== Object.keys(nextReasons).length;
     if (changed) {
       deadData.deadIds = nextDead;
+      deadData.reasons = nextReasons;
     }
     if (!nextDead.length && !deadStatus.running && deadData.checkedAt) {
       deadData.checkedAt = null;
@@ -264,6 +279,7 @@ function createFontesManager({ dataDir, getListaData, addVideosToLista, runYtDlp
     }
     if (!deadStatus.running) {
       deadStatus.deadIds = nextDead;
+      deadStatus.reasons = nextReasons;
       deadStatus.deadCount = nextDead.length;
       if (!nextDead.length) deadStatus.checkedAt = null;
     }
@@ -271,8 +287,13 @@ function createFontesManager({ dataDir, getListaData, addVideosToLista, runYtDlp
     return nextDead;
   }
 
+  let deadCancelRequested = false;
+  let deadActiveControllers = new Set();
+
   async function startDeadCheck() {
     if (deadStatus.running) return false;
+    deadCancelRequested = false;
+    deadActiveControllers.clear();
     const lista = getListaData();
     const idSet = new Set();
     for (const ch of (lista.channels || [])) {
@@ -280,12 +301,14 @@ function createFontesManager({ dataDir, getListaData, addVideosToLista, runYtDlp
     }
     const ids = [...idSet];
     const deadFound = [];
+    const deadReasons = {};
     deadStatus = {
       running: true,
       checked: 0,
       total: ids.length,
       deadCount: 0,
       deadIds: [],
+      reasons: {},
       checkedAt: null
     };
 
@@ -293,41 +316,57 @@ function createFontesManager({ dataDir, getListaData, addVideosToLista, runYtDlp
       let cursor = 0;
       const concurrency = 12;
       async function worker() {
-        while (cursor < ids.length) {
+        while (cursor < ids.length && !deadCancelRequested) {
           const idx = cursor++;
           const vid = ids[idx];
           const ctrl = new AbortController();
+          deadActiveControllers.add(ctrl);
           const t = setTimeout(() => ctrl.abort(), 6000);
           try {
             const url = `https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=${encodeURIComponent(vid)}&format=json`;
             const r = await fetch(url, { signal: ctrl.signal });
             if (r.status === 401 || r.status === 403 || r.status === 404) {
               deadFound.push(vid);
+              deadReasons[vid] = r.status === 404 ? 'OFFLINE' : 'EMBED_BLOCKED';
               deadStatus.deadCount = deadFound.length;
             }
           } catch (e) {
-            // Ignora erro transitório de rede para não dar falso positivo
+            // Ignora erro transitório de rede ou cancelamento para não dar falso positivo
           } finally {
             clearTimeout(t);
+            deadActiveControllers.delete(ctrl);
           }
           deadStatus.checked++;
         }
       }
       await Promise.all(Array.from({ length: Math.min(concurrency, ids.length) }, worker));
       const nowIso = new Date().toISOString();
-      deadData = { checkedAt: nowIso, deadIds: deadFound };
+      deadData = { checkedAt: nowIso, deadIds: deadFound, reasons: deadReasons };
       saveDead();
+      const wasCancelled = deadCancelRequested;
+      deadCancelRequested = false;
       deadStatus = {
         running: false,
-        checked: ids.length,
+        cancelled: wasCancelled,
+        checked: deadStatus.checked,
         total: ids.length,
         deadCount: deadFound.length,
         deadIds: deadFound,
+        reasons: deadReasons,
         checkedAt: nowIso
       };
-      log(`checagem de links concluída: ${deadFound.length} indisponíveis de ${ids.length}`);
+      log(`checagem de links ${wasCancelled ? 'interrompida' : 'concluída'}: ${deadFound.length} erros de ${deadStatus.checked}/${ids.length}`);
     })();
 
+    return true;
+  }
+
+  function cancelDeadCheck() {
+    if (!deadStatus.running) return false;
+    deadCancelRequested = true;
+    for (const ctrl of deadActiveControllers) {
+      try { ctrl.abort(); } catch (e) {}
+    }
     return true;
   }
 
@@ -342,6 +381,32 @@ function createFontesManager({ dataDir, getListaData, addVideosToLista, runYtDlp
         const started = await startDeadCheck();
         return json(res, started ? 202 : 200, { ok: true, started, status: deadStatus });
       }
+      if (req.method === 'DELETE') {
+        const cancelling = cancelDeadCheck();
+        return json(res, 200, { ok: true, cancelling, status: deadStatus });
+      }
+    }
+    if (p === '/api/lista/dead-report' && req.method === 'POST') {
+      const corpo = await lerCorpo(req, 64 * 1024);
+      let d = {};
+      try { d = JSON.parse(corpo || '{}') || {}; } catch (e) { return json(res, 400, { ok: false, erro: 'JSON inválido' }); }
+      const vid = String(d.id || '').trim();
+      if (!/^[A-Za-z0-9_-]{11}$/.test(vid)) return json(res, 400, { ok: false, erro: 'ID inválido' });
+      const rawReason = String(d.reason || d.code || '');
+      const flag = /(101|150|153|embed)/i.test(rawReason) ? 'EMBED_BLOCKED' : 'OFFLINE';
+      if (!Array.isArray(deadData.deadIds)) deadData.deadIds = [];
+      if (!deadData.reasons || typeof deadData.reasons !== 'object') deadData.reasons = {};
+      if (!deadData.deadIds.includes(vid)) deadData.deadIds.push(vid);
+      deadData.reasons[vid] = flag;
+      if (!deadData.checkedAt) deadData.checkedAt = new Date().toISOString();
+      saveDead();
+      if (!deadStatus.running) {
+        deadStatus.deadIds = deadData.deadIds;
+        deadStatus.reasons = deadData.reasons;
+        deadStatus.deadCount = deadData.deadIds.length;
+        deadStatus.checkedAt = deadData.checkedAt;
+      }
+      return json(res, 200, { ok: true, id: vid, reason: flag });
     }
 
     // ---- Fontes
@@ -442,8 +507,127 @@ function createFontesManager({ dataDir, getListaData, addVideosToLista, runYtDlp
         ignored: ignoredData.items || []
       });
     }
+    if (p === '/api/review/import' && req.method === 'POST') {
+      const corpo = await lerCorpo(req, 30 * 1024 * 1024);
+      let d = {};
+      try { d = JSON.parse(corpo || '{}') || {}; } catch (e) { return json(res, 400, { ok: false, erro: 'JSON inválido' }); }
+      const items = Array.isArray(d.items) ? d.items : [];
+      if (!items.length) return json(res, 400, { ok: false, erro: 'Nenhum item enviado para revisão' });
+      const includeOtherSchedule = !!d.includeOtherSchedule;
+      const sourceName = String(d.sourceName || '').trim() || `Importação · ${new Date().toLocaleDateString('pt-BR')}`;
+      const sourceId = 'import_' + crypto.randomBytes(4).toString('hex');
+
+      const exactGradeKeys = new Set();
+      const gradeById = new Map();
+      const lista = getListaData();
+      for (const ch of (lista.channels || [])) {
+        for (const v of (ch.videos || [])) {
+          if (!v || !v.id) continue;
+          exactGradeKeys.add(videoDupKey(v.id, ch.canal, v.dia, v.horarios));
+          const hrsLabel = (Array.isArray(v.horarios) && v.horarios.length ? v.horarios : ['MANHA', 'TARDE', 'NOITE']).join(',');
+          const desc = `${ch.canal} (${v.dia || 'TODOS'} · ${hrsLabel})`;
+          if (!gradeById.has(v.id)) gradeById.set(v.id, []);
+          gradeById.get(v.id).push(desc);
+        }
+      }
+      const queueIds = new Set();
+      for (const r of (reviewData.items || [])) if (r && r.id) queueIds.add(r.id);
+      for (const ig of (ignoredData.items || [])) if (ig && ig.id) queueIds.add(ig.id);
+
+      const nowIso = new Date().toISOString();
+      const toAdd = [];
+      let skipped = 0;
+      let flagged = 0;
+      for (const raw of items) {
+        const vid = String((raw && raw.id) || '').trim();
+        if (!vid || queueIds.has(vid)) {
+          skipped++;
+          continue;
+        }
+        const canal = String(raw.canal || raw.tv90_channel || 'UNKNOWN').trim() || 'UNKNOWN';
+        const dia = String(raw.dia || 'TODOS').trim() || 'TODOS';
+        const hrs = Array.isArray(raw.horarios) && raw.horarios.length
+          ? raw.horarios.map(h => String(h).trim().toUpperCase()).filter(Boolean)
+          : ['MANHA', 'TARDE', 'NOITE'];
+        if (exactGradeKeys.has(videoDupKey(vid, canal, dia, hrs))) {
+          skipped++;
+          continue;
+        }
+        const existingSched = gradeById.get(vid);
+        if (existingSched && !includeOtherSchedule) {
+          skipped++;
+          continue;
+        }
+        queueIds.add(vid);
+        const dur = Number(raw.duration) || 0;
+        const entry = {
+          id: vid,
+          title: String(raw.title || vid),
+          duration: dur,
+          duration_string: String(raw.duration_string || (dur > 0 ? formatDuration(dur) : '')),
+          upload_date: String(raw.upload_date || ''),
+          upload_date_iso: String(raw.upload_date_iso || ''),
+          channel: String(raw.channel || ''),
+          channel_id: String(raw.channel_id || ''),
+          url: String(raw.url || `https://www.youtube.com/watch?v=${vid}`),
+          canal,
+          dia,
+          horarios: hrs,
+          kids: !!raw.kids,
+          musica: !!raw.musica,
+          playlist: String(raw.playlist || 'no'),
+          show_name: String(raw.show_name || '').trim(),
+          sourceId,
+          sourceName,
+          addedAt: nowIso
+        };
+        if (raw.tipo) entry.tipo = String(raw.tipo).trim().toLowerCase();
+        if (existingSched && existingSched.length) {
+          entry.existingSchedule = existingSched;
+          flagged++;
+        }
+        toAdd.push(entry);
+      }
+      if (toAdd.length) {
+        reviewData.items = toAdd.concat(reviewData.items || []);
+        saveReview();
+      }
+      return json(res, 200, { ok: true, added: toAdd.length, skipped, flagged, sourceName });
+    }
+    if (p === '/api/review/bulk' && req.method === 'PATCH') {
+      const corpo = await lerCorpo(req, 30 * 1024 * 1024);
+      let d = {};
+      try { d = JSON.parse(corpo || '{}') || {}; } catch (e) { return json(res, 400, { ok: false, erro: 'JSON inválido' }); }
+      const ids = new Set(Array.isArray(d.ids) ? d.ids.map(String) : []);
+      const patch = d.patch && typeof d.patch === 'object' ? d.patch : {};
+      if (!ids.size) return json(res, 400, { ok: false, erro: 'Nenhum ID informado' });
+      const validHrs = ['MANHA', 'TARDE', 'NOITE', 'MADRUGADA'];
+      let updated = 0;
+      for (const it of (reviewData.items || [])) {
+        if (!it || !ids.has(it.id)) continue;
+        if (typeof patch.canal === 'string' && patch.canal.trim()) it.canal = patch.canal.trim();
+        if (typeof patch.dia === 'string' && patch.dia.trim()) it.dia = patch.dia.trim();
+        if (typeof patch.show_name === 'string' && patch.show_name.trim()) it.show_name = patch.show_name.trim();
+        if (patch.tipo === '__none__') it.tipo = '';
+        else if (typeof patch.tipo === 'string' && patch.tipo.trim()) it.tipo = patch.tipo.trim().toLowerCase();
+        if (patch.horariosChanges && typeof patch.horariosChanges === 'object') {
+          const curSet = new Set(Array.isArray(it.horarios) && it.horarios.length ? it.horarios : ['MANHA', 'TARDE', 'NOITE']);
+          for (const h of validHrs) {
+            const act = patch.horariosChanges[h];
+            if (act === 'add') curSet.add(h);
+            else if (act === 'remove') curSet.delete(h);
+          }
+          it.horarios = validHrs.filter(h => curSet.has(h));
+        }
+        if (typeof patch.kids === 'boolean') it.kids = patch.kids;
+        if (typeof patch.musica === 'boolean') it.musica = patch.musica;
+        updated++;
+      }
+      if (updated) saveReview();
+      return json(res, 200, { ok: true, updated });
+    }
     if (p === '/api/review/approve' && req.method === 'POST') {
-      const corpo = await lerCorpo(req, 4 * 1024 * 1024);
+      const corpo = await lerCorpo(req, 30 * 1024 * 1024);
       let d = {};
       try { d = JSON.parse(corpo || '{}') || {}; } catch (e) { return json(res, 400, { ok: false, erro: 'JSON inválido' }); }
       const items = Array.isArray(d.items) ? d.items : [];
@@ -457,7 +641,7 @@ function createFontesManager({ dataDir, getListaData, addVideosToLista, runYtDlp
       return json(res, 200, { ok: true, added: resAdd.added.length, skipped: resAdd.skipped.length });
     }
     if (p === '/api/review/ignore' && req.method === 'POST') {
-      const corpo = await lerCorpo(req, 2 * 1024 * 1024);
+      const corpo = await lerCorpo(req, 30 * 1024 * 1024);
       let d = {};
       try { d = JSON.parse(corpo || '{}') || {}; } catch (e) { return json(res, 400, { ok: false, erro: 'JSON inválido' }); }
       const ids = new Set(Array.isArray(d.ids) ? d.ids.map(String) : []);
@@ -483,7 +667,7 @@ function createFontesManager({ dataDir, getListaData, addVideosToLista, runYtDlp
       return json(res, 200, { ok: true, moved });
     }
     if (p === '/api/review/restore' && req.method === 'POST') {
-      const corpo = await lerCorpo(req, 2 * 1024 * 1024);
+      const corpo = await lerCorpo(req, 30 * 1024 * 1024);
       let d = {};
       try { d = JSON.parse(corpo || '{}') || {}; } catch (e) { return json(res, 400, { ok: false, erro: 'JSON inválido' }); }
       const ids = new Set(Array.isArray(d.ids) ? d.ids.map(String) : []);
@@ -510,7 +694,7 @@ function createFontesManager({ dataDir, getListaData, addVideosToLista, runYtDlp
       return json(res, 200, { ok: true, restored });
     }
     if (p === '/api/review/ignored' && req.method === 'DELETE') {
-      const corpo = await lerCorpo(req, 2 * 1024 * 1024);
+      const corpo = await lerCorpo(req, 30 * 1024 * 1024);
       let d = {};
       try { d = JSON.parse(corpo || '{}') || {}; } catch (e) { return json(res, 400, { ok: false, erro: 'JSON inválido' }); }
       const ids = new Set(Array.isArray(d.ids) ? d.ids.map(String) : []);
@@ -522,7 +706,7 @@ function createFontesManager({ dataDir, getListaData, addVideosToLista, runYtDlp
       return json(res, 200, { ok: true, deleted });
     }
     if (p === '/api/review/pending' && req.method === 'DELETE') {
-      const corpo = await lerCorpo(req, 2 * 1024 * 1024);
+      const corpo = await lerCorpo(req, 30 * 1024 * 1024);
       let d = {};
       try { d = JSON.parse(corpo || '{}') || {}; } catch (e) { return json(res, 400, { ok: false, erro: 'JSON inválido' }); }
       const ids = new Set(Array.isArray(d.ids) ? d.ids.map(String) : []);

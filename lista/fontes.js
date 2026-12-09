@@ -18,6 +18,19 @@
     revPage: 1,
     revPageSize: 100,
     revSort: { key: '', dir: 'asc' },
+    revFilters: {
+      search: '',
+      searchRegex: false,
+      durations: [],
+      programas: [],
+      tipos: [],
+      canais: [],
+      dias: [],
+      horarios: [],
+      flags: [],
+      sources: [],
+      alertOnly: false,
+    },
     fontesPage: 1,
     fontesPageSize: 100,
     fontesSort: { key: '', dir: 'asc' },
@@ -29,6 +42,7 @@
   function switchTab(tab) {
     fState.activeTab = tab;
     document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+    if ($('tabCanais')) $('tabCanais').hidden = tab !== 'canais';
     $('tabGrade').hidden = tab !== 'grade';
     $('tabFontes').hidden = tab !== 'fontes';
     $('tabRevisao').hidden = tab !== 'revisao';
@@ -36,9 +50,11 @@
     else $('bulkBar').hidden = true;
     if (tab !== 'revisao') $('revBulkBar').hidden = true;
     else renderRevBulkBar();
+    if (tab === 'canais' && mgr() && mgr().loadCanaisTab) mgr().loadCanaisTab();
     if (tab === 'fontes') loadFontes();
     if (tab === 'revisao') loadReview();
   }
+  window.TV90_SWITCH_TAB = switchTab;
 
   async function loadFontes() {
     const r = await fetch('/api/fontes', { cache: 'no-store' });
@@ -158,7 +174,8 @@
       return;
     }
     tbody.innerHTML = pageSources.map((s) => {
-      const hrs = (s.horarios || []).map(h => `<span class="badge ${horarioClass(h)}">${esc(h)}</span>`).join('');
+      const { horarioShort } = mgr();
+      const hrs = (s.horarios || []).map(h => `<span class="badge ${horarioClass(h)}" title="${esc(h)}">${esc(horarioShort(h))}</span>`).join('');
       const flags = (s.kids ? '<span class="badge badge-kids">KIDS</span>' : '')
                   + (s.musica ? '<span class="badge badge-mus">MÚSICA</span>' : '');
       const minLbl = fmtDurRangeLabel(s.minDuration, s.maxDuration);
@@ -171,10 +188,8 @@
       ].filter(Boolean).join('<span class="pad-sep">|</span>');
 
       const nextLim = s.nextLimit !== undefined ? Number(s.nextLimit) : 50;
-      const limTxt = s.syncedOnce
-        ? `Próx: ${fmtLimitLabel(nextLim)}`
-        : `1ª: ${fmtLimitLabel(s.firstLimit ?? 100)} · Próx: ${fmtLimitLabel(nextLim)}`;
-      const limSub = s.syncedOnce ? `<div class="title-sub">1ª: ${fmtLimitLabel(s.firstLimit ?? 100)}</div>` : '';
+      const limTxt = `Próx: ${fmtLimitLabel(nextLim)}`;
+      const limSub = `<div class="muted-sub">1ª: ${fmtLimitLabel(s.firstLimit ?? 100)}</div>`;
 
       const lastTxt = s.lastSync ? `${new Date(s.lastSync).toLocaleDateString('pt-BR')} (+${s.lastAdded || 0})` : 'Nunca';
       const lastExtra = s.lastError
@@ -277,42 +292,84 @@
 
     const srcNames = [...new Set([...fState.pending, ...fState.ignored].map(x => x.sourceName || '').filter(Boolean))]
       .sort((a, b) => a.localeCompare(b, 'pt-BR'));
-    const curSrc = $('revSourceFilter').value;
-    $('revSourceFilter').innerHTML = '<option value="">Todas fontes</option>'
+    $('revSourceFilter').innerHTML = '<option value="">+ Fonte</option>'
       + srcNames.map(s => `<option value="${mgr().esc(s)}">${mgr().esc(s)}</option>`).join('');
-    $('revSourceFilter').value = curSrc;
+    $('revSourceFilter').value = '';
 
-    const chOpts = '<option value="">Todas emissoras</option>'
-      + mgr().getChannels().map(c => `<option value="${mgr().esc(c.canal)}">${mgr().esc(c.canal)}</option>`).join('');
-    const curVal = $('revCanalFilter').value;
-    $('revCanalFilter').innerHTML = chOpts;
-    $('revCanalFilter').value = curVal;
+    const channelNames = mgr().getChannels().map(c => c.canal);
+    if (!channelNames.includes('UNKNOWN')) channelNames.push('UNKNOWN');
+
+    $('revCanalFilter').innerHTML = '<option value="">+ Emissora</option>'
+      + channelNames.map(c => `<option value="${mgr().esc(c)}">${mgr().esc(c)}</option>`).join('');
+    $('revCanalFilter').value = '';
+
+    const bulkCurVal = $('revBulkCanal').value;
+    $('revBulkCanal').innerHTML = '<option value="">— Manter —</option>'
+      + channelNames.map(c => `<option value="${mgr().esc(c)}">${mgr().esc(c)}</option>`).join('');
+    $('revBulkCanal').value = bulkCurVal;
 
     applyRevFilter();
   }
 
+  function renderRevPills() {
+    const { esc, canalClass, horarioClass, diaClass, flagPillClass, formatDurLabel } = mgr();
+    const wrap = $('revActivePills');
+    const row = $('revActivePillsRow');
+    if (!wrap || !row) return;
+    const pills = [];
+    const rf = fState.revFilters;
+    const push = (cat, entry, label, cls) => {
+      const negCls = entry.neg ? ' pill-neg' : '';
+      const prefix = entry.neg ? '≠ ' : '';
+      pills.push(
+        `<span class="pill pill-clickable ${cls}${negCls}" data-cat="${cat}" data-val="${esc(entry.val)}" title="Clique para alternar Incluir / Exceto">${prefix}${esc(label)} <button type="button" class="pill-rm" data-cat="${cat}" data-val="${esc(entry.val)}" title="Remover filtro">×</button></span>`
+      );
+    };
+    rf.durations.forEach(e => push('durations', e, `Duração: ${formatDurLabel(e.val)}`, 'pill-prog'));
+    rf.programas.forEach(e => push('programas', e, `Programa: ${e.val}`, 'pill-prog'));
+    rf.tipos.forEach(e => push('tipos', e, `Tipo: ${e.val === '__none__' ? 'Sem tipo' : e.val}`, 'pill-prog'));
+    rf.canais.forEach(e => push('canais', e, `Emissora: ${e.val}`, canalClass(e.val)));
+    rf.dias.forEach(e => push('dias', e, `Dia: ${e.val}`, diaClass(e.val)));
+    rf.horarios.forEach(e => push('horarios', e, `Horário: ${e.val}`, horarioClass(e.val)));
+    const flagNames = { kids: 'Kids', musica: 'Música', 'no-kids': 'Sem Kids', 'no-musica': 'Sem Música' };
+    rf.flags.forEach(e => push('flags', e, `Flag: ${flagNames[e.val] || e.val}`, flagPillClass(e.val)));
+    rf.sources.forEach(e => push('sources', e, `Fonte: ${e.val}`, 'pill-prog'));
+
+    wrap.innerHTML = pills.join('');
+    const hasAny = pills.length > 0 || rf.search.trim() !== '' || rf.alertOnly;
+    if ($('btnRevClearFilters')) $('btnRevClearFilters').hidden = !hasAny;
+    row.hidden = !hasAny;
+  }
+
   function applyRevFilter() {
+    const { compileSearch, matchPillFilter, durationMatches, setSearchErrorUI, dayMatches, flagMatches } = mgr();
     const list = fState.revMode === 'pending' ? fState.pending : fState.ignored;
-    const q = $('revSearch').value.trim().toLowerCase();
-    const src = $('revSourceFilter').value;
-    const dur = $('revDurFilter').value;
-    const ch = $('revCanalFilter').value;
+    const rf = fState.revFilters;
+    const compiled = compileSearch(rf.search, rf.searchRegex);
+    setSearchErrorUI($('revSearch'), compiled.error);
+
+    const alertCount = list.filter(it => Array.isArray(it.existingSchedule) && it.existingSchedule.length > 0).length;
+    if ($('revAlertBadge')) $('revAlertBadge').textContent = alertCount;
+
     fState.revFiltered = list.filter((it) => {
-      if (src && (it.sourceName || '') !== src) return false;
-      if (ch && it.canal !== ch) return false;
-      if (dur) {
-        const sec = Number(it.duration) || 0;
-        if (dur === 'short' && !(sec > 0 && sec < 180)) return false;
-        if (dur === 'medium' && !(sec >= 180 && sec <= 1200)) return false;
-        if (dur === 'long' && !(sec > 1200)) return false;
-        if (dur === 'none' && sec > 0) return false;
+      if (rf.search.trim()) {
+        const hay = `${it.title} ${it.channel} ${it.sourceName} ${it.id} ${it.show_name || ''} ${it.tipo || ''}`;
+        if (!compiled.match(hay)) return false;
       }
-      if (q) {
-        const hay = `${it.title} ${it.channel} ${it.sourceName} ${it.id} ${it.show_name || ''}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
+      if (!matchPillFilter(rf.durations, sp => durationMatches(it.duration, sp))) return false;
+      if (!matchPillFilter(rf.programas, p => String(it.show_name || '').trim() === p)) return false;
+      if (!matchPillFilter(rf.tipos, tp => tp === '__none__' ? !it.tipo : (it.tipo || '') === tp)) return false;
+      if (!matchPillFilter(rf.canais, v => it.canal === v)) return false;
+      if (!matchPillFilter(rf.dias, fd => dayMatches(it.dia, fd))) return false;
+      if (!matchPillFilter(rf.horarios, h => (it.horarios || []).includes(h))) return false;
+      if (!matchPillFilter(rf.flags, fl => flagMatches(it, fl))) return false;
+      if (!matchPillFilter(rf.sources, s => (it.sourceName || '') === s)) return false;
+      const hasOther = Array.isArray(it.existingSchedule) && it.existingSchedule.length > 0;
+      if (rf.alertOnly && !hasOther) return false;
       return true;
     });
+
+    renderRevPills();
 
     if (fState.revSort.key) {
       const { key, dir } = fState.revSort;
@@ -353,14 +410,22 @@
     $('btnRevNext').disabled = fState.revPage >= totalPages;
 
     if (!pageItems.length) {
-      tbody.innerHTML = '<tr><td colspan="10" class="empty-cell">Nenhum item nesta lista.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="11" class="empty-cell">Nenhum item nesta lista.</td></tr>';
       $('chkRevPage').checked = false;
+      $('revSelectAllBanner').hidden = true;
       return;
     }
 
-    const chOpts = getChannels().map(c => `<option value="${esc(c.canal)}">${esc(c.canal)}</option>`).join('');
+    const chList = getChannels().map(c => c.canal);
+    if (!chList.includes('UNKNOWN')) chList.push('UNKNOWN');
+    const chOpts = chList.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
     const diaOpts = ['TODOS', 'SEMANA', 'SEG_A_SAB', 'SAB|DOM', 'DOM', 'SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SAB']
       .map(d => `<option value="${d}">${d}</option>`).join('');
+    const tipoOpts = [
+      ['', '—'], ['desenho', 'Desenho'], ['serie', 'Série'], ['filme', 'Filme'], ['novela', 'Novela'],
+      ['jornal', 'Jornal'], ['variedades', 'Variedades'], ['musical', 'Musical'], ['esporte', 'Esporte'],
+      ['comercial', 'Comercial'], ['vinheta', 'Vinheta']
+    ].map(([v, l]) => `<option value="${v}">${l}</option>`).join('');
 
     tbody.innerHTML = pageItems.map((it) => {
       const chk = fState.revSelected.has(it.id);
@@ -370,27 +435,25 @@
         ? `<a class="yt-chan-link" href="${esc(ytUrl)}" target="_blank" rel="noopener noreferrer" title="Abrir canal no YouTube">${esc(it.channel)}</a>`
         : '—';
       const actions = fState.revMode === 'pending'
-        ? `<button type="button" class="btn-icon rev-play" title="Preview">▶</button>
-           <button type="button" class="btn-icon rev-approve" title="Aprovar na grade">✓</button>
+        ? `<button type="button" class="btn-icon rev-approve" title="Aprovar na grade">✓</button>
            <button type="button" class="btn-icon rev-ignore" title="Ignorar">✕</button>
            <button type="button" class="btn-icon del rev-del-direct" title="Excluir da revisão (sem ignorar)">🗑</button>`
-        : `<button type="button" class="btn-icon rev-play" title="Preview">▶</button>
-           <button type="button" class="btn-icon rev-restore" title="Restaurar pra Revisão">↩</button>
+        : `<button type="button" class="btn-icon rev-restore" title="Restaurar pra Revisão">↩</button>
            <button type="button" class="btn-icon del rev-del-perm" title="Excluir definitivamente">🗑</button>`;
+      const otherBadge = (Array.isArray(it.existingSchedule) && it.existingSchedule.length)
+        ? `<div class="rev-other-flag" title="${esc(it.existingSchedule.join(' | '))}">⚠ Já na Grade: ${esc(it.existingSchedule.join(' · '))}</div>`
+        : '';
       return `<tr class="${chk ? 'selected' : ''}" data-id="${esc(it.id)}">
         <td class="col-check"><input type="checkbox" class="rev-chk" ${chk ? 'checked' : ''}></td>
         <td class="title-cell">
-          <div><button type="button" class="title-link rev-play" title="Assistir preview">${esc(it.title || it.id)}</button></div>
-          <div class="title-sub">${esc(it.id)}</div>
-        </td>
-        <td>
-          <div>${esc(it.sourceName || '—')}</div>
-          <div class="title-sub">${ytLinkHtml}</div>
+          <div><button type="button" class="title-link rev-play" title="Assistir preview (ID: ${esc(it.id)})">${esc(it.title || it.id)}</button></div>
+          ${otherBadge}
         </td>
         <td>${esc(it.duration_string || '—')}</td>
+        <td><input type="text" class="rev-show" autocomplete="off" value="${esc(it.show_name || '')}" placeholder="Programa" ${fState.revMode === 'ignored' ? 'disabled' : ''}></td>
+        <td><select class="rev-tipo" ${fState.revMode === 'ignored' ? 'disabled' : ''}>${tipoOpts}</select></td>
         <td><select class="rev-canal" ${fState.revMode === 'ignored' ? 'disabled' : ''}>${chOpts}</select></td>
         <td><select class="rev-dia" ${fState.revMode === 'ignored' ? 'disabled' : ''}>${diaOpts}</select></td>
-        <td><input type="text" class="rev-show" autocomplete="off" value="${esc(it.show_name || '')}" placeholder="Programa" ${fState.revMode === 'ignored' ? 'disabled' : ''}></td>
         <td>
           <div class="imp-mini-checks">
             <label><input type="checkbox" class="rev-hr" value="MANHA" ${hrs.has('MANHA') ? 'checked' : ''} ${fState.revMode === 'ignored' ? 'disabled' : ''}>M</label>
@@ -405,20 +468,44 @@
             <label><input type="checkbox" class="rev-mus" ${it.musica ? 'checked' : ''} ${fState.revMode === 'ignored' ? 'disabled' : ''}>Mús</label>
           </div>
         </td>
+        <td class="rev-source-cell">
+          <div>${esc(it.sourceName || '—')}</div>
+          <div class="title-sub">${ytLinkHtml}</div>
+        </td>
         <td class="col-actions">${actions}</td>
       </tr>`;
     }).join('');
 
     tbody.querySelectorAll('tr').forEach((tr, i) => {
       const it = pageItems[i];
-      tr.querySelector('.rev-canal').value = it.canal || 'SBT';
+      tr.querySelector('.rev-tipo').value = it.tipo || '';
+      tr.querySelector('.rev-canal').value = it.canal || 'UNKNOWN';
       tr.querySelector('.rev-dia').value = it.dia || 'TODOS';
       if (fState.revMode === 'pending') {
         const showInp = tr.querySelector('.rev-show');
         attachAutocomplete(showInp, getProgramas, (val) => { showInp.value = val; it.show_name = val; });
       }
     });
-    $('chkRevPage').checked = pageItems.length > 0 && pageItems.every(it => fState.revSelected.has(it.id));
+    const allPageSelected = pageItems.length > 0 && pageItems.every(it => fState.revSelected.has(it.id));
+    const allFilteredSelected = total > 0 && fState.revFiltered.every(it => fState.revSelected.has(it.id));
+    $('chkRevPage').checked = allPageSelected;
+    const banner = $('revSelectAllBanner');
+    clearTimeout(window._revBannerTimer);
+    if (allPageSelected && total > pageItems.length && !allFilteredSelected) {
+      $('revSelectAllText').textContent = `${pageItems.length} nesta página ·`;
+      $('btnRevSelectAllFiltered').textContent = `Selecionar todos os ${total}`;
+      $('btnRevSelectAllFiltered').dataset.action = 'select-all';
+      banner.hidden = false;
+      window._revBannerTimer = setTimeout(() => { banner.hidden = true; }, 8000);
+    } else if (allFilteredSelected && total > pageItems.length) {
+      $('revSelectAllText').textContent = `Todos os ${total} selecionados ·`;
+      $('btnRevSelectAllFiltered').textContent = 'Limpar';
+      $('btnRevSelectAllFiltered').dataset.action = 'clear';
+      banner.hidden = false;
+      window._revBannerTimer = setTimeout(() => { banner.hidden = true; }, 8000);
+    } else {
+      banner.hidden = true;
+    }
   }
 
   function readRowPayload(tr, baseItem) {
@@ -428,6 +515,7 @@
       canal: tr.querySelector('.rev-canal').value,
       dia: tr.querySelector('.rev-dia').value,
       show_name: tr.querySelector('.rev-show').value.trim(),
+      tipo: tr.querySelector('.rev-tipo').value,
       horarios: hrs.length ? hrs : ['MANHA', 'TARDE', 'NOITE'],
       kids: tr.querySelector('.rev-kids').checked,
       musica: tr.querySelector('.rev-mus').checked,
@@ -440,6 +528,16 @@
     $('revBulkCount').textContent = `${n} selecionado${n === 1 ? '' : 's'}`;
     $('revBulkPendingBtns').hidden = fState.revMode !== 'pending';
     $('revBulkIgnoredBtns').hidden = fState.revMode !== 'ignored';
+    $('btnToggleRevBulk').hidden = fState.revMode !== 'pending';
+    if (fState.revMode !== 'pending') {
+      $('revBulkRow').hidden = true;
+      $('btnToggleRevBulk').classList.remove('active');
+    }
+    const applyBtn = $('btnRevApplySelected');
+    if (applyBtn) {
+      applyBtn.disabled = n === 0;
+      applyBtn.textContent = `Aplicar (${n})`;
+    }
   }
 
   document.addEventListener('DOMContentLoaded', () => {
@@ -448,6 +546,7 @@
     });
 
     mgr().attachAutocomplete($('srcShow'), () => mgr().getProgramas(), (val) => { $('srcShow').value = val; });
+    mgr().attachAutocomplete($('revBulkShow'), () => mgr().getProgramas(), (val) => { $('revBulkShow').value = val; });
 
     // Carregar contadores iniciais das abas
     loadFontes();
@@ -600,10 +699,127 @@
       $('btnRevPending').className = 'btn btn-sec btn-sm';
       applyRevFilter();
     });
-    $('revSearch').addEventListener('input', () => { fState.revPage = 1; applyRevFilter(); });
-    $('revSourceFilter').addEventListener('change', () => { fState.revPage = 1; applyRevFilter(); });
-    $('revDurFilter').addEventListener('change', () => { fState.revPage = 1; applyRevFilter(); });
-    $('revCanalFilter').addEventListener('change', () => { fState.revPage = 1; applyRevFilter(); });
+    let revSearchT = null;
+    $('revSearch').addEventListener('input', (e) => {
+      clearTimeout(revSearchT);
+      revSearchT = setTimeout(() => {
+        fState.revFilters.search = e.target.value;
+        fState.revPage = 1;
+        applyRevFilter();
+      }, 150);
+    });
+    if ($('btnRevRegex')) {
+      $('btnRevRegex').addEventListener('click', () => {
+        fState.revFilters.searchRegex = !fState.revFilters.searchRegex;
+        $('btnRevRegex').classList.toggle('active', fState.revFilters.searchRegex);
+        $('btnRevRegex').setAttribute('aria-pressed', String(fState.revFilters.searchRegex));
+        fState.revPage = 1;
+        applyRevFilter();
+      });
+    }
+    mgr().bindDurationPopover({
+      btnId: 'btnRevDurOpen',
+      popId: 'revDurPopover',
+      minId: 'revDurMin',
+      maxId: 'revDurMax',
+      applyId: 'btnRevDurApply',
+      onApply: (spec) => {
+        if (!fState.revFilters.durations.some(e => e.val === spec)) {
+          fState.revFilters.durations.push({ val: spec, neg: false });
+          fState.revPage = 1;
+          applyRevFilter();
+        }
+      }
+    });
+    const addRevPill = (filterKey, val) => {
+      const v = String(val || '').trim();
+      if (!v) return;
+      if (!fState.revFilters[filterKey].some(e => e.val === v)) {
+        fState.revFilters[filterKey].push({ val: v, neg: false });
+        fState.revPage = 1;
+        applyRevFilter();
+      }
+    };
+    const bindRevAdder = (selectId, filterKey) => {
+      if (!$(selectId)) return;
+      $(selectId).addEventListener('change', (e) => {
+        addRevPill(filterKey, e.target.value);
+        e.target.value = '';
+      });
+    };
+    bindRevAdder('revTipoFilter', 'tipos');
+    bindRevAdder('revCanalFilter', 'canais');
+    bindRevAdder('revDiaFilter', 'dias');
+    bindRevAdder('revHorarioFilter', 'horarios');
+    bindRevAdder('revMediaFlagFilter', 'flags');
+    bindRevAdder('revSourceFilter', 'sources');
+    if ($('revProgramaFilter')) {
+      const getRevProgs = () => {
+        const set = new Set(mgr().getProgramas());
+        fState.pending.concat(fState.ignored).forEach(x => { if (x.show_name) set.add(x.show_name.trim()); });
+        return [...set].sort((a, b) => a.localeCompare(b, 'pt-BR', { sensitivity: 'base' }));
+      };
+      mgr().attachAutocomplete($('revProgramaFilter'), getRevProgs, (val) => {
+        addRevPill('programas', val);
+        $('revProgramaFilter').value = '';
+      });
+      $('revProgramaFilter').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && $('revProgramaFilter').value.trim()) {
+          e.preventDefault();
+          addRevPill('programas', $('revProgramaFilter').value.trim());
+          $('revProgramaFilter').value = '';
+        }
+      });
+    }
+    if ($('revActivePills')) {
+      $('revActivePills').addEventListener('click', (e) => {
+        const rmBtn = e.target.closest('button.pill-rm[data-cat]');
+        if (rmBtn) {
+          e.stopPropagation();
+          const { cat, val } = rmBtn.dataset;
+          fState.revFilters[cat] = fState.revFilters[cat].filter(x => x.val !== val);
+          fState.revPage = 1;
+          applyRevFilter();
+          return;
+        }
+        const pill = e.target.closest('.pill[data-cat]');
+        if (pill) {
+          const { cat, val } = pill.dataset;
+          const item = fState.revFilters[cat].find(x => x.val === val);
+          if (item) {
+            item.neg = !item.neg;
+            fState.revPage = 1;
+            applyRevFilter();
+          }
+        }
+      });
+    }
+    if ($('btnRevAlertToggle')) {
+      $('btnRevAlertToggle').addEventListener('click', () => {
+        fState.revFilters.alertOnly = !fState.revFilters.alertOnly;
+        $('btnRevAlertToggle').classList.toggle('active', fState.revFilters.alertOnly);
+        $('btnRevAlertToggle').setAttribute('aria-pressed', String(fState.revFilters.alertOnly));
+        fState.revPage = 1;
+        applyRevFilter();
+      });
+    }
+    if ($('btnRevClearFilters')) {
+      $('btnRevClearFilters').addEventListener('click', () => {
+        fState.revFilters = {
+          search: '', searchRegex: fState.revFilters.searchRegex, durations: [],
+          programas: [], tipos: [], canais: [], dias: [], horarios: [], flags: [], sources: [], alertOnly: false
+        };
+        $('revSearch').value = '';
+        mgr().setSearchErrorUI($('revSearch'), null);
+        if ($('revProgramaFilter')) $('revProgramaFilter').value = '';
+        if ($('btnRevAlertToggle')) {
+          $('btnRevAlertToggle').classList.remove('active');
+          $('btnRevAlertToggle').setAttribute('aria-pressed', 'false');
+        }
+        fState.revPage = 1;
+        applyRevFilter();
+      });
+    }
     document.querySelectorAll('#revTable thead th[data-rev-sort]').forEach((th) => {
       th.addEventListener('click', () => {
         const k = th.dataset.revSort;
@@ -634,12 +850,107 @@
     });
     $('chkRevPage').addEventListener('change', (e) => {
       const on = e.target.checked;
-      const start = (fState.revPage - 1) * fState.revPageSize;
-      fState.revFiltered.slice(start, start + fState.revPageSize).forEach(it => {
-        if (on) fState.revSelected.add(it.id); else fState.revSelected.delete(it.id);
-      });
+      if (!on && fState.revFiltered.length && fState.revFiltered.every(it => fState.revSelected.has(it.id))) {
+        fState.revFiltered.forEach(it => fState.revSelected.delete(it.id));
+      } else {
+        const start = (fState.revPage - 1) * fState.revPageSize;
+        fState.revFiltered.slice(start, start + fState.revPageSize).forEach(it => {
+          if (on) fState.revSelected.add(it.id); else fState.revSelected.delete(it.id);
+        });
+      }
       renderRevTable();
       renderRevBulkBar();
+    });
+    $('btnRevSelectAllFiltered').addEventListener('click', (e) => {
+      if (e.currentTarget.dataset.action === 'clear') {
+        fState.revFiltered.forEach(it => fState.revSelected.delete(it.id));
+      } else {
+        fState.revFiltered.forEach(it => fState.revSelected.add(it.id));
+      }
+      renderRevTable();
+      renderRevBulkBar();
+    });
+
+    $('btnToggleRevBulk').addEventListener('click', () => {
+      const row = $('revBulkRow');
+      row.hidden = !row.hidden;
+      $('btnToggleRevBulk').classList.toggle('active', !row.hidden);
+    });
+
+    const setTriPillState = (btn, nextState) => {
+      btn.dataset.state = nextState;
+      const lbl = btn.dataset.label || btn.textContent;
+      btn.textContent = lbl;
+      btn.title = nextState === 'yes' ? 'Sim (marcar)' : (nextState === 'no' ? 'Não (desmarcar)' : 'Manter atual');
+    };
+    $('revBulkRow').addEventListener('click', (e) => {
+      const btn = e.target.closest('.tri-pill');
+      if (!btn) return;
+      const cur = btn.dataset.state || 'keep';
+      const next = cur === 'keep' ? 'yes' : (cur === 'yes' ? 'no' : 'keep');
+      setTriPillState(btn, next);
+    });
+
+    $('btnRevResetBulkFill').addEventListener('click', () => {
+      $('revBulkCanal').value = '';
+      $('revBulkDia').value = '';
+      $('revBulkShow').value = '';
+      $('revBulkTipo').value = '';
+      document.querySelectorAll('#revBulkRow .tri-pill').forEach(btn => setTriPillState(btn, 'keep'));
+      $('revBulkFillStatus').textContent = '';
+    });
+
+    $('btnRevApplySelected').addEventListener('click', async () => {
+      if (!fState.revSelected.size) return;
+      const patch = {};
+      const canal = $('revBulkCanal').value;
+      const dia = $('revBulkDia').value;
+      const show = $('revBulkShow').value.trim();
+      const tipo = $('revBulkTipo').value;
+      if (canal) patch.canal = canal;
+      if (dia) patch.dia = dia;
+      if (show) patch.show_name = show;
+      if (tipo) patch.tipo = tipo;
+
+      const horariosChanges = {};
+      let hasHrChange = false;
+      document.querySelectorAll('#revBulkRow .tri-pill[data-hr]').forEach((btn) => {
+        if (btn.dataset.state === 'yes') { horariosChanges[btn.dataset.hr] = 'add'; hasHrChange = true; }
+        else if (btn.dataset.state === 'no') { horariosChanges[btn.dataset.hr] = 'remove'; hasHrChange = true; }
+      });
+      if (hasHrChange) patch.horariosChanges = horariosChanges;
+
+      const kidsBtn = document.querySelector('#revBulkRow .tri-pill[data-flag="kids"]');
+      if (kidsBtn && kidsBtn.dataset.state === 'yes') patch.kids = true;
+      else if (kidsBtn && kidsBtn.dataset.state === 'no') patch.kids = false;
+
+      const musBtn = document.querySelector('#revBulkRow .tri-pill[data-flag="musica"]');
+      if (musBtn && musBtn.dataset.state === 'yes') patch.musica = true;
+      else if (musBtn && musBtn.dataset.state === 'no') patch.musica = false;
+
+      if (!Object.keys(patch).length) {
+        $('revBulkFillStatus').textContent = 'Altere pelo menos um campo antes de aplicar.';
+        return;
+      }
+
+      const btn = $('btnRevApplySelected');
+      btn.disabled = true;
+      btn.textContent = 'Aplicando...';
+      try {
+        const r = await fetch('/api/review/bulk', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ids: [...fState.revSelected], patch })
+        });
+        const j = await r.json();
+        if (!r.ok || !j.ok) throw new Error(j.erro || 'Falha ao aplicar');
+        $('revBulkFillStatus').textContent = `${j.updated || 0} item(ns) atualizado(s).`;
+        await loadReview();
+      } catch (err) {
+        $('revBulkFillStatus').textContent = 'Erro: ' + err.message;
+      } finally {
+        renderRevBulkBar();
+      }
     });
 
     $('revBody').addEventListener('click', async (e) => {
@@ -805,7 +1116,31 @@
 
     window.TV90_FONTES = {
       refreshAll: () => Promise.all([loadFontes(), loadReview()]),
-      getSnapshot: () => ({ sources: fState.sources, pending: fState.pending, ignored: fState.ignored })
+      getSnapshot: () => ({ sources: fState.sources, pending: fState.pending, ignored: fState.ignored }),
+      openReviewWithSource: async (sourceName) => {
+        fState.revMode = 'pending';
+        fState.revSelected.clear();
+        fState.revPage = 1;
+        $('btnRevPending').className = 'btn btn-pri btn-sm';
+        $('btnRevIgnored').className = 'btn btn-sec btn-sm';
+        fState.revFilters = {
+          search: '', searchRegex: fState.revFilters.searchRegex, durations: [],
+          programas: [], tipos: [], canais: [], dias: [], horarios: [], flags: [], sources: [], alertOnly: false
+        };
+        $('revSearch').value = '';
+        mgr().setSearchErrorUI($('revSearch'), null);
+        if ($('revProgramaFilter')) $('revProgramaFilter').value = '';
+        if ($('btnRevAlertToggle')) {
+          $('btnRevAlertToggle').classList.remove('active');
+          $('btnRevAlertToggle').setAttribute('aria-pressed', 'false');
+        }
+        switchTab('revisao');
+        await loadReview();
+        if (sourceName) {
+          fState.revFilters.sources = [{ val: sourceName, neg: false }];
+          applyRevFilter();
+        }
+      }
     };
   });
 })();
