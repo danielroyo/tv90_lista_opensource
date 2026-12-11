@@ -18,7 +18,7 @@ const crypto = require('crypto');
 const zlib = require('zlib');
 const { spawn } = require('child_process');
 const { WebSocketServer } = require('ws');
-const { createFontesManager } = require('./fontes');
+const { createFontesManager, createFileSnapshot, preserveCorruptFile } = require('./fontes');
 
 const PORT = +process.env.PORT || 8090;
 const SITE_DIR = path.resolve(process.env.SITE_DIR || path.join(__dirname, '..'));
@@ -94,6 +94,7 @@ function addVideosToLista(items) {
       tv90_channel: canal,
       tv90_channel_number: targetCh.numero ?? null
     };
+    if (it.sourceId) videoObj.sourceId = String(it.sourceId).trim();
     targetCh.videos.push(videoObj);
     keySet.add(dupKey);
     added.push({ id: vid, canal, title: videoObj.title });
@@ -107,6 +108,7 @@ const fontesMgr = createFontesManager({
   getListaData: () => listaData,
   addVideosToLista,
   runYtDlp,
+  runYtDlpMeta,
   formatDuration,
   log
 });
@@ -147,6 +149,7 @@ function salvar() {
 }
 
 function carregar() {
+  if (!fs.existsSync(DATA_FILE)) return;
   try {
     const arr = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
     const agora = Date.now();
@@ -156,7 +159,9 @@ function carregar() {
       codigos.set(o.code, o.t);
     }
     log(`salas carregadas: ${salas.size}`);
-  } catch (e) { /* primeira execução */ }
+  } catch (e) {
+    preserveCorruptFile(DATA_FILE, e, log);
+  }
 }
 
 // ---------------------------------------------------------------- catalogo / lista
@@ -228,28 +233,38 @@ function rebuildListaCache() {
   listaEtag = `"${crypto.createHash('md5').update(listaJsBuf).digest('hex').slice(0, 16)}"`;
 }
 
-function salvarLista() {
+function salvarLista(silent = false) {
   rebuildListaCache();
   try {
     fs.mkdirSync(path.dirname(LIST_FILE), { recursive: true });
     fs.writeFileSync(LIST_FILE + '.tmp', JSON.stringify(listaData));
     fs.renameSync(LIST_FILE + '.tmp', LIST_FILE);
-  } catch (e) { log('erro ao salvar lista:', e.message); }
+  } catch (e) {
+    log('erro ao salvar lista:', e.message);
+    if (!silent) {
+      const err = new Error(`Falha ao gravar lista em disco: ${e.message}`);
+      err.isDiskError = true;
+      throw err;
+    }
+  }
 }
 
 function carregarLista() {
-  try {
-    if (fs.existsSync(LIST_FILE)) {
+  if (fs.existsSync(LIST_FILE)) {
+    try {
       listaData = JSON.parse(fs.readFileSync(LIST_FILE, 'utf8'));
       rebuildListaCache();
       log(`lista carregada de ${LIST_FILE}: ${listaData.total_videos} vídeos`);
       return;
+    } catch (e) {
+      log('erro ao ler LIST_FILE, preservando arquivo e tentando seed:', e.message);
+      preserveCorruptFile(LIST_FILE, e, log);
     }
-  } catch (e) { log('erro ao ler LIST_FILE, tentando seed:', e.message); }
+  }
   const seedFile = path.join(SITE_DIR, 'tv90_lista_completa.json');
   try {
     listaData = JSON.parse(fs.readFileSync(seedFile, 'utf8'));
-    salvarLista();
+    salvarLista(true);
     log(`lista inicializada do seed: ${listaData.total_videos} vídeos`);
   } catch (e) {
     log('aviso: seed de lista não encontrado:', e.message);
@@ -379,7 +394,7 @@ function runYtDlp(url, maxItems = 0) {
       '--add-header', 'Accept-Language:pt-BR,pt;q=0.9'
     ];
     if (maxItems > 0) args.push('--playlist-end', String(maxItems));
-    args.push(url);
+    args.push('--', url);
     const child = spawn('yt-dlp', args, { stdio: ['ignore', 'pipe', 'pipe'] });
     let stdout = '';
     let stderr = '';
@@ -402,6 +417,48 @@ function runYtDlp(url, maxItems = 0) {
         return reject(new Error((stderr || `yt-dlp saiu com código ${code}`).trim().slice(0, 200)));
       }
       resolve(entries);
+    });
+  });
+}
+
+function runYtDlpMeta(url) {
+  return new Promise((resolve, reject) => {
+    const args = [
+      '--flat-playlist', '--playlist-items', '1', '--dump-single-json', '--no-warnings', '--ignore-errors',
+      '--extractor-args', 'youtube:lang=pt',
+      '--add-header', 'Accept-Language:pt-BR,pt;q=0.9',
+      '--', url
+    ];
+    const child = spawn('yt-dlp', args, { stdio: ['ignore', 'pipe', 'pipe'] });
+    let stdout = '';
+    let stderr = '';
+    const timer = setTimeout(() => {
+      try { child.kill('SIGKILL'); } catch (e) {}
+      reject(new Error('timeout yt-dlp meta (30s)'));
+    }, 30000);
+    child.stdout.on('data', (d) => { stdout += d.toString('utf8'); });
+    child.stderr.on('data', (d) => { stderr += d.toString('utf8'); });
+    child.on('error', (err) => { clearTimeout(timer); reject(err); });
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      const raw = stdout.trim();
+      if (!raw) return reject(new Error((stderr || `yt-dlp meta saiu com código ${code}`).trim().slice(0, 200)));
+      try {
+        const j = JSON.parse(raw);
+        const sourceType = /[?&]list=/i.test(url) ? 'playlist' : (/\/show\b/i.test(url) ? 'show' : 'canal');
+        let playlistTitle = String(j.title || j.playlist_title || '').trim();
+        if (sourceType === 'canal' && j.channel) playlistTitle = String(j.channel).trim();
+        if (playlistTitle.toLowerCase() === 'show') playlistTitle = '';
+        const rawCount = Number(j.playlist_count || j.n_entries || 0);
+        const playlistCount = (sourceType === 'playlist' && rawCount > 0) ? rawCount : null;
+        resolve({
+          playlistTitle,
+          playlistCount,
+          sourceType
+        });
+      } catch (e) {
+        reject(new Error('JSON inválido do yt-dlp meta'));
+      }
     });
   });
 }
@@ -560,7 +617,7 @@ async function rota(req, res) {
       return json(res, 200, { ok: true, channel: { canal: ch.canal, numero: ch.numero, ativo: ch.ativo, count: 0 } });
     }
     if (p.startsWith('/api/canais/')) {
-      const targetName = decodeURIComponent(p.slice('/api/canais/'.length));
+      const targetName = p.slice('/api/canais/'.length);
       const idx = (listaData.channels || []).findIndex(c => c.canal === targetName);
       if (idx < 0) return json(res, 404, { ok: false, erro: 'Canal não encontrado' });
       const ch = listaData.channels[idx];
@@ -607,6 +664,7 @@ async function rota(req, res) {
         }
         const delIdx = listaData.channels.indexOf(ch);
         if (delIdx >= 0) listaData.channels.splice(delIdx, 1);
+        createFileSnapshot(LIST_FILE, force ? 'delete-canal-force' : 'delete-canal', log);
         salvarLista();
         fontesMgr.pruneDeadIds();
         return json(res, 200, { ok: true });
@@ -654,7 +712,8 @@ async function rota(req, res) {
             tipo: manualTipo,
             effectiveTipo: manualTipo || inheritedTipo,
             tipoInherited: !manualTipo && !!inheritedTipo,
-            playlist: v.playlist || ''
+            playlist: v.playlist || '',
+            sourceId: v.sourceId || ''
           });
         }
       }
@@ -770,6 +829,7 @@ async function rota(req, res) {
 
       const applyListaChannels = (importedChannels, listMode = mode) => {
         if (listMode === 'replace') {
+          createFileSnapshot(LIST_FILE, 'replace-lista', log);
           listaData.channels = importedChannels.map(c => ({
             canal: String(c.canal || 'UNKNOWN'),
             numero: c.numero ?? (CANAL_NUM_MAP.has(c.canal) ? CANAL_NUM_MAP.get(c.canal) : null),
@@ -990,6 +1050,10 @@ async function rota(req, res) {
             const ud = String(e.upload_date || '');
             const udIso = /^\d{8}$/.test(ud) ? `${ud.slice(0, 4)}-${ud.slice(4, 6)}-${ud.slice(6, 8)}` : '';
             const dur = Number(e.duration) || 0;
+            let plId = String(e.playlist_id || '').trim();
+            if (!plId && isPlaylist) {
+              try { plId = new URL(url).searchParams.get('list') || ''; } catch (err) {}
+            }
             entries.push({
               id: vid,
               title: String(e.title || vid),
@@ -1001,31 +1065,49 @@ async function rota(req, res) {
               channel_id: String(e.channel_id || ''),
               url: `https://www.youtube.com/watch?v=${vid}`,
               playlist: isPlaylist ? 'yes' : 'no',
+              sourceId: (isPlaylist && plId) ? `pl_${plId}` : '',
               existingChannels: existingMap.has(vid) ? [...existingMap.get(vid)] : []
             });
           }
         } catch (err) {
           const vid = extractYouTubeVideoId(url);
-          if (vid && !seenProbe.has(vid)) {
-            seenProbe.add(vid);
-            const oembed = await fetchYouTubeOEmbed(vid);
-            entries.push({
-              id: vid,
-              title: (oembed && oembed.title) || vid,
-              duration: 0,
-              duration_string: '',
-              upload_date: '',
-              upload_date_iso: '',
-              channel: (oembed && oembed.channel) || '',
-              channel_id: '',
-              url: `https://www.youtube.com/watch?v=${vid}`,
-              playlist: 'no',
-              existingChannels: existingMap.has(vid) ? [...existingMap.get(vid)] : [],
-              manualFallback: true,
-              fallbackReason: String((err && err.message) || 'yt-dlp falhou').slice(0, 160)
-            });
+          if (vid && existingInTarget.has(vid)) {
+            skipped.push({ id: vid, title: vid, motivo: 'já existe no canal' });
           } else {
-            errors.push({ url, erro: err.message || 'falha no yt-dlp' });
+            const oembed = vid ? await fetchYouTubeOEmbed(vid) : null;
+            if (vid && oembed) {
+              const item = {
+                id: vid,
+                title: oembed.title || vid,
+                duration: 0,
+                duration_string: '',
+                upload_date: '',
+                upload_date_iso: '',
+                channel: oembed.channel || '',
+                channel_id: '',
+                url: `https://www.youtube.com/watch?v=${vid}`,
+                dia,
+                horarios,
+                kids,
+                musica,
+                playlist: 'no',
+                show_name: showName,
+                tv90_channel: canal,
+                tv90_channel_number: numero
+              };
+              targetCh.videos.push(item);
+              existingInTarget.add(vid);
+              added.push({
+                id: vid,
+                title: item.title,
+                existedElsewhere: existingGlobal.has(vid),
+                manualFallback: true,
+                fallbackReason: String((err && err.message) || 'yt-dlp falhou').slice(0, 160)
+              });
+              existingGlobal.add(vid);
+            } else {
+              errors.push({ url, erro: (err && err.message) || 'falha no yt-dlp' });
+            }
           }
         }
       };
@@ -1117,26 +1199,43 @@ async function rota(req, res) {
           }
         } catch (err) {
           const vid = extractYouTubeVideoId(url);
-          if (vid && !seenProbe.has(vid)) {
-            seenProbe.add(vid);
-            const oembed = await fetchYouTubeOEmbed(vid);
-            entries.push({
-              id: vid,
-              title: (oembed && oembed.title) || vid,
-              duration: 0,
-              duration_string: '',
-              upload_date: '',
-              upload_date_iso: '',
-              channel: (oembed && oembed.channel) || '',
-              channel_id: '',
-              url: `https://www.youtube.com/watch?v=${vid}`,
-              playlist: 'no',
-              existingChannels: existingMap.has(vid) ? [...existingMap.get(vid)] : [],
-              manualFallback: true,
-              fallbackReason: String((err && err.message) || 'yt-dlp falhou').slice(0, 160)
-            });
+          if (vid && existingInTarget.has(vid)) {
+            skipped.push({ id: vid, title: vid, motivo: 'já existe no canal' });
           } else {
-            errors.push({ url, erro: err.message || 'falha no yt-dlp' });
+            const oembed = vid ? await fetchYouTubeOEmbed(vid) : null;
+            if (vid && oembed) {
+              const item = {
+                id: vid,
+                title: oembed.title || vid,
+                duration: 0,
+                duration_string: '',
+                upload_date: '',
+                upload_date_iso: '',
+                channel: oembed.channel || '',
+                channel_id: '',
+                url: `https://www.youtube.com/watch?v=${vid}`,
+                dia,
+                horarios,
+                kids,
+                musica,
+                playlist: 'no',
+                show_name: showName,
+                tv90_channel: canal,
+                tv90_channel_number: numero
+              };
+              targetCh.videos.push(item);
+              existingInTarget.add(vid);
+              added.push({
+                id: vid,
+                title: item.title,
+                existedElsewhere: existingGlobal.has(vid),
+                manualFallback: true,
+                fallbackReason: String((err && err.message) || 'yt-dlp falhou').slice(0, 160)
+              });
+              existingGlobal.add(vid);
+            } else {
+              errors.push({ url, erro: (err && err.message) || 'falha no yt-dlp' });
+            }
           }
         }
       }
@@ -1221,6 +1320,7 @@ async function rota(req, res) {
         deleted += before - ch.videos.length;
       }
       if (deleted) {
+        createFileSnapshot(LIST_FILE, 'bulk-delete', log);
         salvarLista();
         fontesMgr.pruneDeadIds();
       }
@@ -1282,7 +1382,7 @@ async function rota(req, res) {
 const server = http.createServer((req, res) => {
   rota(req, res).catch((e) => {
     log('erro:', e);
-    try { json(res, 500, { erro: 'interno' }); } catch (x) {}
+    try { json(res, 500, { ok: false, erro: (e && e.isDiskError) ? e.message : 'interno' }); } catch (x) {}
   });
 });
 

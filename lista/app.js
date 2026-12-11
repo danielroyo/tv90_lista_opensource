@@ -19,6 +19,7 @@ const state = {
     tipos: [],
     programas: [],
     ytChannels: [],
+    sources: [],
     deadOnly: false,
   },
   deadIds: new Set(),
@@ -35,6 +36,7 @@ const state = {
 let customConfirmFn = null;
 
 const $ = (id) => document.getElementById(id);
+const ptCollator = new Intl.Collator('pt-BR', { sensitivity: 'base' });
 
 function esc(s) {
   return String(s || '').replace(/[&<>"']/g, (c) => ({
@@ -86,7 +88,7 @@ const TIPO_LABELS = {
 function diaClass(d) {
   const v = String(d || '').toUpperCase();
   if (v === 'TODOS') return 'dia-todos';
-  if (v === 'SEMANA' || v === 'SEG_A_SAB') return 'dia-semana';
+  if (v === 'SEMANA' || v === 'SEG_A_SEX' || v === 'SEG_A_SAB') return 'dia-semana';
   if (v === 'SAB' || v === 'DOM' || v === 'SAB|DOM') return 'dia-fds';
   return 'dia-unico';
 }
@@ -199,7 +201,16 @@ function attachAutocomplete(inputEl, getOptionsFn, onPickFn) {
 
 async function fetchCatalog() {
   const r = await fetch('/api/lista', { cache: 'no-store' });
-  const j = await r.json();
+  let j = null;
+  try { j = await r.json(); } catch (e) {}
+  if (!r.ok || !j || !Array.isArray(j.items)) {
+    const msg = (j && j.erro) || `Erro HTTP ${r.status}`;
+    if (!state.items.length) {
+      $('statsText').textContent = 'Erro ao carregar catálogo';
+      $('tableBody').innerHTML = `<tr><td colspan="11" class="empty-cell">Erro ao carregar catálogo: ${esc(msg)}</td></tr>`;
+    }
+    throw new Error(msg);
+  }
   state.items = j.items || [];
   state.channels = j.channels || [];
   state.showTypes = j.showTypes || {};
@@ -228,8 +239,8 @@ function updateProgramasList() {
     const yt = String(it.channel || '').trim();
     if (yt) ytSet.add(yt);
   }
-  state.programas = [...set].sort((a, b) => a.localeCompare(b, 'pt-BR', { sensitivity: 'base' }));
-  state.ytChannels = [...ytSet].sort((a, b) => a.localeCompare(b, 'pt-BR', { sensitivity: 'base' }));
+  state.programas = [...set].sort((a, b) => ptCollator.compare(a, b));
+  state.ytChannels = [...ytSet].sort((a, b) => ptCollator.compare(a, b));
 }
 
 function compileSearch(query, isRegex) {
@@ -302,16 +313,33 @@ function bindDurationPopover({ btnId, popId, minId, maxId, applyId, onApply }) {
   const minInp = $(minId);
   const maxInp = $(maxId);
   const applyBtn = $(applyId);
-  if (!btn || !pop) return;
+  if (!btn || !pop || btn.dataset.durBound) return;
+  btn.dataset.durBound = '1';
 
-  const close = () => { pop.hidden = true; btn.setAttribute('aria-expanded', 'false'); };
+  const onDocClick = () => close();
+  const close = () => {
+    pop.hidden = true;
+    btn.setAttribute('aria-expanded', 'false');
+    document.removeEventListener('click', onDocClick);
+  };
+  pop._closePopover = close;
   btn.addEventListener('click', (e) => {
     e.stopPropagation();
     const opening = pop.hidden;
-    document.querySelectorAll('.dur-popover').forEach(p => { if (p !== pop) p.hidden = true; });
-    pop.hidden = !opening;
-    btn.setAttribute('aria-expanded', String(opening));
-    if (opening && minInp) minInp.focus();
+    document.querySelectorAll('.dur-popover').forEach(p => {
+      if (p !== pop && !p.hidden) {
+        if (p._closePopover) p._closePopover();
+        else p.hidden = true;
+      }
+    });
+    if (opening) {
+      pop.hidden = false;
+      btn.setAttribute('aria-expanded', 'true');
+      document.addEventListener('click', onDocClick);
+      if (minInp) minInp.focus();
+    } else {
+      close();
+    }
   });
   pop.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -336,16 +364,16 @@ function bindDurationPopover({ btnId, popId, minId, maxId, applyId, onApply }) {
     if (e.key === 'Enter') { e.preventDefault(); apply(); }
     if (e.key === 'Escape') { e.stopPropagation(); close(); }
   }));
-  document.addEventListener('click', () => close());
 }
 
 function dayMatches(videoDia, filterDia) {
   const d = String(videoDia || 'TODOS').toUpperCase();
-  if (filterDia === 'TODOS' || filterDia === 'SEMANA' || filterDia === 'SEG_A_SAB') return d === filterDia;
+  if (filterDia === 'TODOS' || filterDia === 'SEMANA' || filterDia === 'SEG_A_SEX' || filterDia === 'SEG_A_SAB') return d === filterDia;
+  if (filterDia === 'SAB|DOM') return d === 'SAB|DOM' || d === 'DOM|SAB';
   if (d === 'TODOS') return true;
-  if (d === 'SEMANA' && ['SEG', 'TER', 'QUA', 'QUI', 'SEX'].includes(filterDia)) return true;
+  if ((d === 'SEMANA' || d === 'SEG_A_SEX') && ['SEG', 'TER', 'QUA', 'QUI', 'SEX'].includes(filterDia)) return true;
   if (d === 'SEG_A_SAB' && ['SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SAB'].includes(filterDia)) return true;
-  return d.split('|').includes(filterDia);
+  return d.split(/[|,]/).map(s => s.trim()).includes(filterDia);
 }
 
 function flagMatches(item, flag) {
@@ -359,7 +387,7 @@ function flagMatches(item, flag) {
 function applyFiltersAndSort() {
   const compiled = compileSearch(state.filters.search, state.filters.searchRegex);
   setSearchErrorUI($('searchInput'), compiled.error);
-  const { durations, canais, dias, horarios, flags, tipos, programas, ytChannels } = state.filters;
+  const { durations, canais, dias, horarios, flags, tipos, programas, ytChannels, sources } = state.filters;
 
   const list = state.items.filter((it) => {
     if (state.filters.search.trim()) {
@@ -374,6 +402,7 @@ function applyFiltersAndSort() {
     if (!matchPillFilter(tipos, tp => tp === '__none__' ? !it.effectiveTipo : it.effectiveTipo === tp)) return false;
     if (!matchPillFilter(programas, p => String(it.show_name || '').trim() === p)) return false;
     if (!matchPillFilter(ytChannels, yt => String(it.channel || '').trim() === yt)) return false;
+    if (!matchPillFilter(sources, sid => (it.sourceId || '') === sid)) return false;
     if (state.filters.deadOnly && !state.deadIds.has(it.id)) return false;
     return true;
   });
@@ -393,7 +422,7 @@ function applyFiltersAndSort() {
       va = String(a[key] || '');
       vb = String(b[key] || '');
     }
-    return va.localeCompare(vb, 'pt-BR', { sensitivity: 'base' }) * mul;
+    return ptCollator.compare(va, vb) * mul;
   });
 
   state.filtered = list;
@@ -426,6 +455,7 @@ function renderPills() {
   state.filters.tipos.forEach(e => push('tipos', e, `Tipo: ${e.val === '__none__' ? 'Sem tipo' : e.val}`, 'pill-prog'));
   state.filters.programas.forEach(e => push('programas', e, `Programa: ${e.val}`, 'pill-prog'));
   state.filters.ytChannels.forEach(e => push('ytChannels', e, `Canal YT: ${e.val}`, 'pill-prog'));
+  state.filters.sources.forEach(e => push('sources', e, `Fonte: ${e.label || e.val}`, 'pill-prog'));
 
   wrap.innerHTML = pills.join('');
   const hasAny = pills.length > 0 || state.filters.search.trim() !== '' || state.filters.deadOnly;
@@ -537,6 +567,9 @@ function closeModal(id) {
   if (id === 'previewModal') {
     $('previewIframe').src = '';
     state.previewRevHandlers = null;
+  }
+  if (id === 'deleteModal') {
+    customConfirmFn = null;
   }
 }
 
@@ -717,7 +750,7 @@ function renderImportReviewTable(entries, errors) {
   const defMusica = $('impDefMusica').checked;
 
   const chOpts = state.channels.map(c => `<option value="${esc(c.canal)}">${esc(c.canal)}</option>`).join('');
-  const diaOpts = ['TODOS', 'SEMANA', 'SEG_A_SAB', 'SAB|DOM', 'DOM', 'SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SAB']
+  const diaOpts = ['TODOS', 'SEMANA', 'SEG_A_SEX', 'SEG_A_SAB', 'SAB|DOM', 'DOM', 'SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SAB']
     .map(d => `<option value="${d}">${d}</option>`).join('');
 
   const dupCount = entries.filter(e => e.existingChannels && e.existingChannels.length).length;
@@ -785,22 +818,41 @@ function initColumnResizers() {
     }
   }, true);
 
+  const MIN_WIDTHS = {
+    videosTable: [34, 160, 78, 90, 96, 102, 104, 124, 118, 78, 78],
+    revTable:    [34, 160, 78, 90, 96, 102, 104, 148, 104, 80, 106],
+    canaisTable: [54, 100, 64, 64, 72, 72, 160, 120, 76, 72, 78],
+    fontesTable: [34, 220, 80, 180, 82, 72, 64, 72, 80, 92, 110, 164],
+  };
+
   ['canaisTable', 'videosTable', 'fontesTable', 'revTable'].forEach((tableId) => {
     const tbl = $(tableId);
     if (!tbl) return;
     const headerRow = tbl.querySelector('thead tr:first-child');
     if (!headerRow) return;
     const ths = [...headerRow.children];
+    const mins = MIN_WIDTHS[tableId] || [];
+
+    const syncTableWidth = () => {
+      tbl.style.width = '';
+      const wrapW = tbl.parentElement ? tbl.parentElement.clientWidth : 0;
+      const sum = ths.reduce((s, h) => s + (parseFloat(h.style.width) || Math.round(h.getBoundingClientRect().width)), 0);
+      if (sum > wrapW) tbl.style.width = `${sum}px`;
+    };
 
     if (Array.isArray(saved[tableId]) && saved[tableId].length === ths.length) {
-      tbl.classList.add('has-custom-widths');
       ths.forEach((th, idx) => {
-        if (saved[tableId][idx] > 0) th.style.width = `${saved[tableId][idx]}px`;
+        if (idx >= 1 && idx < ths.length - 1 && saved[tableId][idx] > 0) {
+          const minW = mins[idx] || 60;
+          th.style.width = `${Math.max(minW, saved[tableId][idx])}px`;
+        }
       });
+      syncTableWidth();
     }
 
     ths.forEach((th, idx) => {
-      if (th.classList.contains('col-check') || idx === ths.length - 1) return;
+      if (idx === 0 || idx === ths.length - 1) return;
+      const minW = mins[idx] || 60;
       const handle = document.createElement('span');
       handle.className = 'col-resizer';
       handle.setAttribute('aria-hidden', 'true');
@@ -813,23 +865,20 @@ function initColumnResizers() {
         e.preventDefault();
         delete saved[tableId];
         persist();
-        tbl.classList.remove('has-custom-widths');
+        tbl.style.width = '';
         ths.forEach(h => { h.style.width = ''; });
       });
       handle.addEventListener('mousedown', (e) => {
         e.stopPropagation();
         e.preventDefault();
-        if (!tbl.classList.contains('has-custom-widths')) {
-          ths.forEach(h => { h.style.width = `${Math.round(h.getBoundingClientRect().width)}px`; });
-          tbl.classList.add('has-custom-widths');
-        }
         const startX = e.clientX;
         const startW = th.getBoundingClientRect().width;
         handle.classList.add('resizing');
         document.body.style.cursor = 'col-resize';
         const onMove = (mv) => {
-          const w = Math.max(46, Math.round(startW + (mv.clientX - startX)));
+          const w = Math.max(minW, Math.round(startW + (mv.clientX - startX)));
           th.style.width = `${w}px`;
+          syncTableWidth();
         };
         const onUp = () => {
           handle.classList.remove('resizing');
@@ -848,7 +897,7 @@ function initColumnResizers() {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
-  fetchCatalog();
+  fetchCatalog().catch((err) => console.error('fetchCatalog:', err));
   initColumnResizers();
 
   // Autocomplete customizado global
@@ -1613,7 +1662,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('btnClearFilters').addEventListener('click', () => {
     state.filters = {
       search: '', searchRegex: state.filters.searchRegex, durations: [],
-      canais: [], dias: [], horarios: [], flags: [], tipos: [], programas: [], ytChannels: [], deadOnly: false
+      canais: [], dias: [], horarios: [], flags: [], tipos: [], programas: [], ytChannels: [], sources: [], deadOnly: false
     };
     $('searchInput').value = '';
     setSearchErrorUI($('searchInput'), null);
@@ -1841,9 +1890,8 @@ document.addEventListener('DOMContentLoaded', () => {
     btn.disabled = true;
     try {
       if (typeof customConfirmFn === 'function') {
-        const fn = customConfirmFn;
+        await customConfirmFn();
         customConfirmFn = null;
-        await fn();
         closeModal('deleteModal');
       } else {
         const r = await fetch('/api/lista/bulk', {
@@ -1882,14 +1930,22 @@ document.addEventListener('DOMContentLoaded', () => {
   $('btnPrevRevApprove').addEventListener('click', async () => {
     const h = state.previewRevHandlers;
     if (!h || !h.onApprove) return;
-    await h.onApprove(readPreviewRevPayload(h.initialData || {}));
-    closeModal('previewModal');
+    try {
+      await h.onApprove(readPreviewRevPayload(h.initialData || {}));
+      closeModal('previewModal');
+    } catch (err) {
+      alert('Erro na revisão: ' + err.message);
+    }
   });
   $('btnPrevRevIgnore').addEventListener('click', async () => {
     const h = state.previewRevHandlers;
     if (!h || !h.onIgnore) return;
-    await h.onIgnore();
-    closeModal('previewModal');
+    try {
+      await h.onIgnore();
+      closeModal('previewModal');
+    } catch (err) {
+      alert('Erro na revisão: ' + err.message);
+    }
   });
   $('btnPrevRevDel').addEventListener('click', async () => {
     const h = state.previewRevHandlers;
@@ -1987,13 +2043,13 @@ document.addEventListener('DOMContentLoaded', () => {
         const na = a.numero !== null && a.numero !== undefined && a.numero !== '' ? Number(a.numero) : 999999;
         const nb = b.numero !== null && b.numero !== undefined && b.numero !== '' ? Number(b.numero) : 999999;
         if (na !== nb) return (na - nb) * mul;
-        return String(a.canal || '').localeCompare(String(b.canal || ''), 'pt-BR', { sensitivity: 'base' }) * mul;
+        return ptCollator.compare(String(a.canal || ''), String(b.canal || '')) * mul;
       }
       if (key === 'count' || key === 'programas' || key === 'totalDuration' || key === 'deadCount' || key === 'vinhetas') {
         return ((a[key] || 0) - (b[key] || 0)) * mul;
       }
       if (key === 'ativo') return ((a.ativo !== false ? 1 : 0) - (b.ativo !== false ? 1 : 0)) * mul;
-      return String(a.canal || '').localeCompare(String(b.canal || ''), 'pt-BR', { sensitivity: 'base' }) * mul;
+      return ptCollator.compare(String(a.canal || ''), String(b.canal || '')) * mul;
     });
 
     document.querySelectorAll('#canaisTable thead th[data-csort]').forEach((th) => {
@@ -2307,6 +2363,16 @@ window.TV90_MGR = {
   flagPillClass,
   getProgramas: () => state.programas,
   getChannels: () => state.channels,
+  getItems: () => state.items,
+  openGradeWithSource(sourceId, sourceName) {
+    if (!sourceId) return;
+    state.filters.sources = [{ val: sourceId, label: sourceName || sourceId, neg: false }];
+    state.filters.deadOnly = false;
+    if ($('btnDeadOnly')) $('btnDeadOnly').classList.remove('active');
+    state.page = 1;
+    applyFiltersAndSort();
+    if (typeof window.TV90_SWITCH_TAB === 'function') window.TV90_SWITCH_TAB('grade');
+  },
   refreshCatalog: fetchCatalog,
   loadCanaisTab: () => window._loadCanaisTab && window._loadCanaisTab(),
   confirmDelete(message, onConfirm) {

@@ -2,6 +2,22 @@
 
 (function () {
   const $ = (id) => document.getElementById(id);
+  const ptCollator = new Intl.Collator('pt-BR', { sensitivity: 'base' });
+
+  async function apiJson(url, method, bodyObj) {
+    const opts = { method, headers: {} };
+    if (bodyObj !== undefined) {
+      opts.headers['Content-Type'] = 'application/json';
+      opts.body = JSON.stringify(bodyObj);
+    }
+    const r = await fetch(url, opts);
+    let j = null;
+    try { j = await r.json(); } catch (e) {}
+    if (!r.ok || !j || j.ok === false) {
+      throw new Error((j && j.erro) || `Erro HTTP ${r.status}`);
+    }
+    return j;
+  }
   const fState = {
     activeTab: 'grade',
     sources: [],
@@ -34,6 +50,11 @@
     fontesPage: 1,
     fontesPageSize: 100,
     fontesSort: { key: '', dir: 'asc' },
+    fontesStatus: 'all',
+    fontesSearch: '',
+    fontesSearchRegex: false,
+    fontesSelected: new Set(),
+    fontesFiltered: [],
     syncPoll: null,
   };
 
@@ -50,15 +71,25 @@
     else $('bulkBar').hidden = true;
     if (tab !== 'revisao') $('revBulkBar').hidden = true;
     else renderRevBulkBar();
+    if (tab !== 'fontes' && $('fontesBulkBar')) $('fontesBulkBar').hidden = true;
+    else if (tab === 'fontes') renderFontesBulkBar();
     if (tab === 'canais' && mgr() && mgr().loadCanaisTab) mgr().loadCanaisTab();
-    if (tab === 'fontes') loadFontes();
-    if (tab === 'revisao') loadReview();
+    if (tab === 'fontes') loadFontes().catch(err => console.error('loadFontes:', err));
+    if (tab === 'revisao') loadReview().catch(err => console.error('loadReview:', err));
   }
   window.TV90_SWITCH_TAB = switchTab;
 
   async function loadFontes() {
     const r = await fetch('/api/fontes', { cache: 'no-store' });
-    const j = await r.json();
+    let j = null;
+    try { j = await r.json(); } catch (e) {}
+    if (!r.ok || !j || !Array.isArray(j.sources)) {
+      const msg = (j && j.erro) || `Erro HTTP ${r.status}`;
+      if (!fState.sources.length && $('fontesBody')) {
+        $('fontesBody').innerHTML = `<tr><td colspan="6" class="empty-cell">Erro ao carregar fontes: ${mgr().esc(msg)}</td></tr>`;
+      }
+      throw new Error(msg);
+    }
     fState.sources = j.sources || [];
     fState.autoSync = j.autoSync || { enabled: false, days: [0, 1, 2, 3, 4, 5, 6], time: '03:00', lastRun: null };
     fState.globalRules = Array.isArray(j.globalRules) ? j.globalRules : [];
@@ -66,7 +97,13 @@
     fState.syncStatus = j.syncStatus || { running: false };
     $('tabBadgeFontes').textContent = fState.sources.length;
 
-    $('chkAutoSync').checked = !!fState.autoSync.enabled;
+    const autoBtn = $('btnAutoSync');
+    if (autoBtn) {
+      const on = !!fState.autoSync.enabled;
+      autoBtn.classList.toggle('active', on);
+      autoBtn.setAttribute('aria-pressed', String(on));
+      autoBtn.textContent = on ? 'Sync Auto: ON' : 'Sync Auto: OFF';
+    }
     const daysSet = new Set(Array.isArray(fState.autoSync.days) ? fState.autoSync.days : [0, 1, 2, 3, 4, 5, 6]);
     $('syncDaysPills').querySelectorAll('.day-pill').forEach((btn) => {
       btn.classList.toggle('active', daysSet.has(Number(btn.dataset.day)));
@@ -85,11 +122,16 @@
 
     if (fState.syncStatus.running && !fState.syncPoll) {
       fState.syncPoll = setInterval(async () => {
-        await loadFontes();
-        if (!fState.syncStatus.running) {
-          clearInterval(fState.syncPoll);
-          fState.syncPoll = null;
-          loadReview();
+        try {
+          await loadFontes();
+          if (!fState.syncStatus.running) {
+            clearInterval(fState.syncPoll);
+            fState.syncPoll = null;
+            await loadReview().catch(err => console.error('loadReview:', err));
+            renderFontesTable();
+          }
+        } catch (err) {
+          console.error('syncPoll:', err);
         }
       }, 1500);
     }
@@ -126,14 +168,80 @@
     return a ? `>= ${fmt(a)}` : `<= ${fmt(b)}`;
   }
 
+  function renderFontesBulkBar() {
+    const bar = $('fontesBulkBar');
+    if (!bar) return;
+    const n = fState.fontesSelected.size;
+    bar.hidden = fState.activeTab !== 'fontes' || n === 0;
+    $('fontesBulkCount').textContent = `${n} selecionada${n === 1 ? '' : 's'}`;
+  }
+
   function renderFontesTable() {
-    const { esc, canalClass, horarioClass, diaClass } = mgr();
+    const { esc, canalClass, horarioClass, diaClass, getItems, compileSearch, setSearchErrorUI } = mgr();
     const tbody = $('fontesBody');
-    const list = [...fState.sources];
+
+    const totalAll = fState.sources.length;
+    const totalActive = fState.sources.filter(s => s.enabled !== false).length;
+    const totalInactive = totalAll - totalActive;
+    if ($('fontesStatusPills')) {
+      $('fontesStatusPills').querySelectorAll('.status-pill[data-status]').forEach((btn) => {
+        const st = btn.dataset.status;
+        if (st === 'all') btn.textContent = `Todas (${totalAll})`;
+        else if (st === 'active') btn.textContent = `Ativas (${totalActive})`;
+        else if (st === 'inactive') btn.textContent = `Inativas (${totalInactive})`;
+      });
+    }
+
+    const gradeCounts = new Map();
+    for (const it of (getItems ? getItems() : [])) {
+      if (it && it.sourceId) gradeCounts.set(it.sourceId, (gradeCounts.get(it.sourceId) || 0) + 1);
+    }
+    const revCounts = new Map();
+    for (const it of fState.pending) {
+      const k = it.sourceId || it.sourceName;
+      if (k) revCounts.set(k, (revCounts.get(k) || 0) + 1);
+    }
+    const ignCounts = new Map();
+    for (const it of fState.ignored) {
+      const k = it.sourceId || it.sourceName;
+      if (k) ignCounts.set(k, (ignCounts.get(k) || 0) + 1);
+    }
+
+    const compiled = compileSearch(fState.fontesSearch, fState.fontesSearchRegex);
+    setSearchErrorUI($('fontesSearchInput'), compiled.error);
+
+    const list = fState.sources
+      .map((s) => {
+        const srcType = s.sourceType || (/[?&]list=/i.test(s.url || '') ? 'playlist' : (/\/show\b/i.test(s.url || '') ? 'show' : 'canal'));
+        return {
+          ...s,
+          sourceType: srcType,
+          gradeCount: gradeCounts.get(s.id) || 0,
+          revCount: (revCounts.get(s.id) || 0) + (s.name && s.name !== s.id ? (revCounts.get(s.name) || 0) : 0),
+          ignCount: (ignCounts.get(s.id) || 0) + (s.name && s.name !== s.id ? (ignCounts.get(s.name) || 0) : 0),
+        };
+      })
+      .filter((s) => {
+        const ativo = s.enabled !== false;
+        if (fState.fontesStatus === 'active' && !ativo) return false;
+        if (fState.fontesStatus === 'inactive' && ativo) return false;
+        if (fState.fontesSearch.trim()) {
+          const hay = `${s.name || ''} ${s.playlistTitle || ''} ${s.canal || ''} ${s.show_name || ''}`;
+          if (!compiled.match(hay)) return false;
+        }
+        return true;
+      });
+
     if (fState.fontesSort.key) {
       const { key, dir } = fState.fontesSort;
       const mult = dir === 'asc' ? 1 : -1;
       list.sort((a, b) => {
+        if (key === 'enabled') {
+          return ((a.enabled !== false ? 1 : 0) - (b.enabled !== false ? 1 : 0)) * mult;
+        }
+        if (key === 'playlistCount' || key === 'gradeCount' || key === 'revCount' || key === 'ignCount') {
+          return ((Number(a[key]) || 0) - (Number(b[key]) || 0)) * mult;
+        }
         if (key === 'limit') {
           const la = a.syncedOnce ? (a.nextLimit ?? 50) : (a.firstLimit || 0);
           const lb = b.syncedOnce ? (b.nextLimit ?? 50) : (b.firstLimit || 0);
@@ -144,9 +252,10 @@
           const tb = b.lastSync ? Date.parse(b.lastSync) : 0;
           return (ta - tb) * mult;
         }
-        return String(a[key] || '').localeCompare(String(b[key] || ''), 'pt-BR') * mult;
+        return ptCollator.compare(String(a[key] || ''), String(b[key] || '')) * mult;
       });
     }
+    fState.fontesFiltered = list;
 
     document.querySelectorAll('#fontesTable thead th[data-fontes-sort]').forEach((th) => {
       const ind = th.querySelector('.sort-ind');
@@ -170,11 +279,15 @@
     }
 
     if (!pageSources.length) {
-      tbody.innerHTML = '<tr><td colspan="6" class="empty-cell">Nenhuma fonte cadastrada.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="12" class="empty-cell">Nenhuma fonte encontrada.</td></tr>';
+      if ($('chkFontesPage')) $('chkFontesPage').checked = false;
+      renderFontesBulkBar();
       return;
     }
     tbody.innerHTML = pageSources.map((s) => {
       const { horarioShort } = mgr();
+      const chk = fState.fontesSelected.has(s.id);
+      const isOn = s.enabled !== false;
       const hrs = (s.horarios || []).map(h => `<span class="badge ${horarioClass(h)}" title="${esc(h)}">${esc(horarioShort(h))}</span>`).join('');
       const flags = (s.kids ? '<span class="badge badge-kids">KIDS</span>' : '')
                   + (s.musica ? '<span class="badge badge-mus">MÚSICA</span>' : '');
@@ -196,25 +309,45 @@
         ? `<div class="title-sub" style="color:var(--red)" title="${esc(s.lastError)}">Erro no último sync</div>`
         : (s.lastSkippedDur ? `<div class="title-sub">${s.lastSkippedDur} curto(s) filtrados</div>` : '');
 
-      return `<tr data-id="${esc(s.id)}">
-        <td class="col-check"><input type="checkbox" class="src-enable" ${s.enabled !== false ? 'checked' : ''}></td>
+      const isPl = s.sourceType === 'playlist';
+      const tipoLabel = isPl ? 'Playlist' : (s.sourceType === 'show' ? 'Show' : 'Canal');
+      const tipoCls = isPl ? 'badge-src-pl' : (s.sourceType === 'show' ? 'badge-src-show' : 'badge-src-ch');
+      const totalPlTxt = (isPl && s.playlistCount) ? String(s.playlistCount) : '—';
+      const cleanSub = (s.playlistTitle && s.playlistTitle.toLowerCase() !== 'show' && s.playlistTitle !== s.name) ? s.playlistTitle : '';
+      const showSubTitle = cleanSub
+        ? `<div class="title-sub src-real-title" title="${esc(cleanSub)}">${esc(cleanSub)}</div>`
+        : '';
+
+      return `<tr class="${chk ? 'selected' : ''}" data-id="${esc(s.id)}">
+        <td class="col-check"><input type="checkbox" class="src-chk" ${chk ? 'checked' : ''}></td>
         <td class="title-cell">
-          <div>${esc(s.name)}</div>
-          <div class="title-sub"><a class="yt-chan-link" href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.url)}</a></div>
+          <div><a class="yt-chan-link" href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.name)}</a></div>
+          ${showSubTitle}
         </td>
+        <td><button type="button" class="src-toggle-status ${isOn ? 'badge-status-on' : 'badge-status-off'}" title="Clique para ativar/desativar">${isOn ? 'Ativa' : 'Inativa'}</button></td>
         <td>
           ${padParts}
           ${s.show_name ? `<div class="title-sub">Programa: ${esc(s.show_name)}</div>` : ''}
         </td>
+        <td><span class="badge ${tipoCls}">${tipoLabel}</span></td>
+        <td>${totalPlTxt}</td>
+        <td><button type="button" class="title-link src-jump-grade" title="Ver vídeos desta fonte na Grade Atual">${s.gradeCount}</button></td>
+        <td><button type="button" class="title-link src-jump-rev" title="Ver pendentes desta fonte na Revisão">${s.revCount}</button></td>
+        <td><button type="button" class="title-link src-jump-ign" title="Ver ignorados desta fonte na Revisão">${s.ignCount}</button></td>
         <td><div>${esc(limTxt)}</div>${limSub}</td>
         <td><div>${esc(lastTxt)}</div>${lastExtra}</td>
-        <td class="col-actions">
-          <button type="button" class="btn-icon src-sync" title="Sincronizar esta fonte">↻</button>
+        <td class="col-actions" style="white-space:nowrap">
+          <button type="button" class="btn-icon src-sync" title="Sincronizar vídeos desta fonte">⬇</button>
+          <button type="button" class="btn-icon src-refresh-meta" title="Atualizar nome e total de vídeos (sem baixar)">↻</button>
           <button type="button" class="btn-icon src-edit" title="Editar fonte">✎</button>
           <button type="button" class="btn-icon del src-del" title="Excluir fonte">🗑</button>
         </td>
       </tr>`;
     }).join('');
+    if ($('chkFontesPage')) {
+      $('chkFontesPage').checked = pageSources.length > 0 && pageSources.every(s => fState.fontesSelected.has(s.id));
+    }
+    renderFontesBulkBar();
   }
 
   function openSourceModal(src) {
@@ -283,7 +416,15 @@
   // ---- Revisão & Ignorados
   async function loadReview() {
     const r = await fetch('/api/review', { cache: 'no-store' });
-    const j = await r.json();
+    let j = null;
+    try { j = await r.json(); } catch (e) {}
+    if (!r.ok || !j || !Array.isArray(j.pending)) {
+      const msg = (j && j.erro) || `Erro HTTP ${r.status}`;
+      if (!fState.pending.length && !fState.ignored.length && $('revBody')) {
+        $('revBody').innerHTML = `<tr><td colspan="11" class="empty-cell">Erro ao carregar revisão: ${mgr().esc(msg)}</td></tr>`;
+      }
+      throw new Error(msg);
+    }
     fState.pending = j.pending || [];
     fState.ignored = j.ignored || [];
     $('tabBadgeRevisao').textContent = fState.pending.length;
@@ -291,7 +432,7 @@
     $('btnRevIgnored').textContent = `Ignorados (${fState.ignored.length})`;
 
     const srcNames = [...new Set([...fState.pending, ...fState.ignored].map(x => x.sourceName || '').filter(Boolean))]
-      .sort((a, b) => a.localeCompare(b, 'pt-BR'));
+      .sort((a, b) => ptCollator.compare(a, b));
     $('revSourceFilter').innerHTML = '<option value="">+ Fonte</option>'
       + srcNames.map(s => `<option value="${mgr().esc(s)}">${mgr().esc(s)}</option>`).join('');
     $('revSourceFilter').value = '';
@@ -309,6 +450,7 @@
     $('revBulkCanal').value = bulkCurVal;
 
     applyRevFilter();
+    if (fState.sources.length) renderFontesTable();
   }
 
   function renderRevPills() {
@@ -378,7 +520,7 @@
         if (key === 'duration') return ((Number(a.duration) || 0) - (Number(b.duration) || 0)) * mult;
         const va = String(key === 'source' ? (a.sourceName || a.channel || '') : (a[key] || ''));
         const vb = String(key === 'source' ? (b.sourceName || b.channel || '') : (b[key] || ''));
-        return va.localeCompare(vb, 'pt-BR') * mult;
+        return ptCollator.compare(va, vb) * mult;
       });
     }
 
@@ -419,7 +561,7 @@
     const chList = getChannels().map(c => c.canal);
     if (!chList.includes('UNKNOWN')) chList.push('UNKNOWN');
     const chOpts = chList.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
-    const diaOpts = ['TODOS', 'SEMANA', 'SEG_A_SAB', 'SAB|DOM', 'DOM', 'SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SAB']
+    const diaOpts = ['TODOS', 'SEMANA', 'SEG_A_SEX', 'SEG_A_SAB', 'SAB|DOM', 'DOM', 'SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SAB']
       .map(d => `<option value="${d}">${d}</option>`).join('');
     const tipoOpts = [
       ['', '—'], ['desenho', 'Desenho'], ['serie', 'Série'], ['filme', 'Filme'], ['novela', 'Novela'],
@@ -549,23 +691,33 @@
     mgr().attachAutocomplete($('revBulkShow'), () => mgr().getProgramas(), (val) => { $('revBulkShow').value = val; });
 
     // Carregar contadores iniciais das abas
-    loadFontes();
-    loadReview();
+    loadFontes().catch(err => console.error('loadFontes:', err));
+    loadReview().catch(err => console.error('loadReview:', err));
 
     // Config auto-sync (dias da semana + horário exato)
     const saveAutoSync = () => {
       const days = [...$('syncDaysPills').querySelectorAll('.day-pill.active')].map(b => Number(b.dataset.day));
+      const enabled = $('btnAutoSync') ? $('btnAutoSync').classList.contains('active') : false;
       return fetch('/api/fontes/config', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          enabled: $('chkAutoSync').checked,
+          enabled,
           days,
           time: $('inpSyncTime').value || '03:00'
         })
       });
     };
-    $('chkAutoSync').addEventListener('change', saveAutoSync);
+    if ($('btnAutoSync')) {
+      $('btnAutoSync').addEventListener('click', () => {
+        const btn = $('btnAutoSync');
+        const next = !btn.classList.contains('active');
+        btn.classList.toggle('active', next);
+        btn.setAttribute('aria-pressed', String(next));
+        btn.textContent = next ? 'Sync Auto: ON' : 'Sync Auto: OFF';
+        saveAutoSync();
+      });
+    }
     $('inpSyncTime').addEventListener('change', saveAutoSync);
     $('syncDaysPills').addEventListener('click', (e) => {
       const btn = e.target.closest('.day-pill');
@@ -628,7 +780,15 @@
     });
 
     $('btnSyncAll').addEventListener('click', async () => {
-      await fetch('/api/fontes/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      const ids = fState.fontesSelected.size > 0
+        ? [...fState.fontesSelected]
+        : fState.sources.map(s => s.id);
+      if (!ids.length) return;
+      await fetch('/api/fontes/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sourceIds: ids })
+      });
       loadFontes();
     });
     $('btnNewSource').addEventListener('click', () => openSourceModal(null));
@@ -665,11 +825,39 @@
       if (!tr) return;
       const id = tr.dataset.id;
       const src = fState.sources.find(s => s.id === id);
-      if (e.target.classList.contains('src-enable')) {
-        await fetch(`/api/fontes/${encodeURIComponent(id)}`, {
-          method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ enabled: e.target.checked })
-        });
+      if (e.target.classList.contains('src-chk')) {
+        if (e.target.checked) fState.fontesSelected.add(id);
+        else fState.fontesSelected.delete(id);
+        tr.classList.toggle('selected', e.target.checked);
+        renderFontesTable();
+        return;
+      }
+      if (e.target.closest('.src-toggle-status') && src) {
+        try {
+          const next = src.enabled === false;
+          await apiJson(`/api/fontes/${encodeURIComponent(id)}`, 'PATCH', { enabled: next });
+          src.enabled = next;
+          renderFontesTable();
+        } catch (err) {
+          alert('Erro ao alterar status: ' + err.message);
+        }
+      } else if (e.target.closest('.src-jump-grade') && src) {
+        mgr().openGradeWithSource(src.id, src.name);
+      } else if (e.target.closest('.src-jump-rev') && src) {
+        window.TV90_FONTES.openReviewWithSource(src.name, 'pending');
+      } else if (e.target.closest('.src-jump-ign') && src) {
+        window.TV90_FONTES.openReviewWithSource(src.name, 'ignored');
+      } else if (e.target.closest('.src-refresh-meta') && src) {
+        const btn = e.target.closest('.src-refresh-meta');
+        btn.disabled = true;
+        try {
+          await apiJson('/api/fontes/refresh-meta', 'POST', { ids: [id] });
+          await loadFontes();
+        } catch (err) {
+          alert('Erro ao atualizar metadados: ' + err.message);
+        } finally {
+          btn.disabled = false;
+        }
       } else if (e.target.closest('.src-sync')) {
         await fetch('/api/fontes/sync', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -680,11 +868,116 @@
         openSourceModal(src);
       } else if (e.target.closest('.src-del') && src) {
         mgr().confirmDelete(`Remover a fonte "${src.name}"? Os vídeos já aprovados na grade não serão apagados.`, async () => {
-          await fetch(`/api/fontes/${encodeURIComponent(id)}`, { method: 'DELETE' });
-          loadFontes();
+          await apiJson(`/api/fontes/${encodeURIComponent(id)}`, 'DELETE');
+          fState.fontesSelected.delete(id);
+          await loadFontes();
         });
       }
     });
+
+    if ($('fontesStatusPills')) {
+      $('fontesStatusPills').addEventListener('click', (e) => {
+        const btn = e.target.closest('.status-pill[data-status]');
+        if (!btn) return;
+        fState.fontesStatus = btn.dataset.status;
+        fState.fontesPage = 1;
+        $('fontesStatusPills').querySelectorAll('.status-pill').forEach(b => b.classList.toggle('active', b === btn));
+        renderFontesTable();
+      });
+    }
+    if ($('fontesSearchInput')) {
+      $('fontesSearchInput').addEventListener('input', (e) => {
+        fState.fontesSearch = e.target.value;
+        fState.fontesPage = 1;
+        renderFontesTable();
+      });
+    }
+    if ($('btnFontesRegex')) {
+      $('btnFontesRegex').addEventListener('click', () => {
+        fState.fontesSearchRegex = !fState.fontesSearchRegex;
+        $('btnFontesRegex').classList.toggle('active', fState.fontesSearchRegex);
+        $('btnFontesRegex').setAttribute('aria-pressed', String(fState.fontesSearchRegex));
+        fState.fontesPage = 1;
+        renderFontesTable();
+      });
+    }
+    if ($('btnRefreshAllMeta')) {
+      $('btnRefreshAllMeta').addEventListener('click', async () => {
+        const btn = $('btnRefreshAllMeta');
+        const payload = fState.fontesSelected.size > 0 ? { ids: [...fState.fontesSelected] } : {};
+        btn.disabled = true;
+        try {
+          await apiJson('/api/fontes/refresh-meta', 'POST', payload);
+          setTimeout(() => { loadFontes().catch(() => {}); }, 2500);
+        } catch (err) {
+          alert('Erro ao atualizar metadados: ' + err.message);
+        } finally {
+          setTimeout(() => { btn.disabled = false; }, 2500);
+        }
+      });
+    }
+    if ($('chkFontesPage')) {
+      $('chkFontesPage').addEventListener('change', (e) => {
+        const on = e.target.checked;
+        const start = (fState.fontesPage - 1) * fState.fontesPageSize;
+        fState.fontesFiltered.slice(start, start + fState.fontesPageSize).forEach((s) => {
+          if (on) fState.fontesSelected.add(s.id);
+          else fState.fontesSelected.delete(s.id);
+        });
+        renderFontesTable();
+      });
+    }
+    if ($('btnFontesClearSel')) {
+      $('btnFontesClearSel').addEventListener('click', () => {
+        fState.fontesSelected.clear();
+        renderFontesTable();
+      });
+    }
+    if ($('btnFontesBulkSync')) {
+      $('btnFontesBulkSync').addEventListener('click', async () => {
+        const ids = [...fState.fontesSelected];
+        if (!ids.length) return;
+        await fetch('/api/fontes/sync', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ sourceIds: ids })
+        });
+        fState.fontesSelected.clear();
+        loadFontes();
+      });
+    }
+    if ($('btnFontesBulkEnable')) {
+      $('btnFontesBulkEnable').addEventListener('click', async () => {
+        const ids = [...fState.fontesSelected];
+        if (!ids.length) return;
+        try {
+          await apiJson('/api/fontes/bulk', 'PATCH', { ids, enabled: true });
+          fState.fontesSelected.clear();
+          await loadFontes();
+        } catch (err) { alert('Erro ao ativar: ' + err.message); }
+      });
+    }
+    if ($('btnFontesBulkDisable')) {
+      $('btnFontesBulkDisable').addEventListener('click', async () => {
+        const ids = [...fState.fontesSelected];
+        if (!ids.length) return;
+        try {
+          await apiJson('/api/fontes/bulk', 'PATCH', { ids, enabled: false });
+          fState.fontesSelected.clear();
+          await loadFontes();
+        } catch (err) { alert('Erro ao desativar: ' + err.message); }
+      });
+    }
+    if ($('btnFontesBulkDel')) {
+      $('btnFontesBulkDel').addEventListener('click', () => {
+        const ids = [...fState.fontesSelected];
+        if (!ids.length) return;
+        mgr().confirmDelete(`Excluir ${ids.length} fonte(s) selecionada(s)? Os vídeos já aprovados na grade não serão apagados.`, async () => {
+          await apiJson('/api/fontes/bulk', 'DELETE', { ids });
+          fState.fontesSelected.clear();
+          await loadFontes();
+        });
+      });
+    }
 
     // Revisão eventos
     $('btnRevPending').addEventListener('click', () => {
@@ -757,7 +1050,7 @@
       const getRevProgs = () => {
         const set = new Set(mgr().getProgramas());
         fState.pending.concat(fState.ignored).forEach(x => { if (x.show_name) set.add(x.show_name.trim()); });
-        return [...set].sort((a, b) => a.localeCompare(b, 'pt-BR', { sensitivity: 'base' }));
+        return [...set].sort((a, b) => ptCollator.compare(a, b));
       };
       mgr().attachAutocomplete($('revProgramaFilter'), getRevProgs, (val) => {
         addRevPill('programas', val);
@@ -972,29 +1265,20 @@
             reviewMode: 'pending',
             initialData: readRowPayload(tr, item),
             onApprove: async (payload) => {
-              await fetch('/api/review/approve', {
-                method: 'POST', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ items: [payload] })
-              });
+              await apiJson('/api/review/approve', 'POST', { items: [payload] });
               fState.revSelected.delete(id);
               await Promise.all([loadReview(), mgr().refreshCatalog()]);
             },
             onIgnore: async () => {
-              await fetch('/api/review/ignore', {
-                method: 'POST', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ ids: [id] })
-              });
+              await apiJson('/api/review/ignore', 'POST', { ids: [id] });
               fState.revSelected.delete(id);
-              loadReview();
+              await loadReview();
             },
             onDelete: () => {
               mgr().confirmDelete(`Excluir "${item.title || item.id}" direto da fila de revisão (sem enviar para Ignorados)?`, async () => {
-                await fetch('/api/review/pending', {
-                  method: 'DELETE', headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({ ids: [id] })
-                });
+                await apiJson('/api/review/pending', 'DELETE', { ids: [id] });
                 fState.revSelected.delete(id);
-                loadReview();
+                await loadReview();
               });
             }
           });
@@ -1002,43 +1286,40 @@
           mgr().openPreview(item);
         }
       } else if (e.target.closest('.rev-approve')) {
-        await fetch('/api/review/approve', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ items: [readRowPayload(tr, item)] })
-        });
-        fState.revSelected.delete(id);
-        await Promise.all([loadReview(), mgr().refreshCatalog()]);
+        try {
+          await apiJson('/api/review/approve', 'POST', { items: [readRowPayload(tr, item)] });
+          fState.revSelected.delete(id);
+          await Promise.all([loadReview(), mgr().refreshCatalog()]);
+        } catch (err) {
+          alert('Erro ao aprovar: ' + err.message);
+        }
       } else if (e.target.closest('.rev-ignore')) {
-        await fetch('/api/review/ignore', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ids: [id] })
-        });
-        fState.revSelected.delete(id);
-        loadReview();
+        try {
+          await apiJson('/api/review/ignore', 'POST', { ids: [id] });
+          fState.revSelected.delete(id);
+          await loadReview();
+        } catch (err) {
+          alert('Erro ao ignorar: ' + err.message);
+        }
       } else if (e.target.closest('.rev-del-direct')) {
         mgr().confirmDelete(`Excluir "${item.title || item.id}" direto da fila de revisão (sem enviar para Ignorados)?`, async () => {
-          await fetch('/api/review/pending', {
-            method: 'DELETE', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ ids: [id] })
-          });
+          await apiJson('/api/review/pending', 'DELETE', { ids: [id] });
           fState.revSelected.delete(id);
-          loadReview();
+          await loadReview();
         });
       } else if (e.target.closest('.rev-restore')) {
-        await fetch('/api/review/restore', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ids: [id] })
-        });
-        fState.revSelected.delete(id);
-        loadReview();
+        try {
+          await apiJson('/api/review/restore', 'POST', { ids: [id] });
+          fState.revSelected.delete(id);
+          await loadReview();
+        } catch (err) {
+          alert('Erro ao restaurar: ' + err.message);
+        }
       } else if (e.target.closest('.rev-del-perm')) {
         mgr().confirmDelete(`Excluir "${item.title || item.id}" definitivamente dos ignorados?`, async () => {
-          await fetch('/api/review/ignored', {
-            method: 'DELETE', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ ids: [id] })
-          });
+          await apiJson('/api/review/ignored', 'DELETE', { ids: [id] });
           fState.revSelected.delete(id);
-          loadReview();
+          await loadReview();
         });
       }
     });
@@ -1058,71 +1339,68 @@
         items.push(tr ? readRowPayload(tr, it) : it);
       }
       if (!items.length) return;
-      await fetch('/api/review/approve', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ items })
-      });
-      fState.revSelected.clear();
-      await Promise.all([loadReview(), mgr().refreshCatalog()]);
+      try {
+        await apiJson('/api/review/approve', 'POST', { items });
+        fState.revSelected.clear();
+        await Promise.all([loadReview(), mgr().refreshCatalog()]);
+      } catch (err) {
+        alert('Erro ao aprovar em lote: ' + err.message);
+      }
     });
 
     $('btnRevBulkIgnore').addEventListener('click', async () => {
       const ids = [...fState.revSelected];
       if (!ids.length) return;
-      await fetch('/api/review/ignore', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ids })
-      });
-      fState.revSelected.clear();
-      loadReview();
+      try {
+        await apiJson('/api/review/ignore', 'POST', { ids });
+        fState.revSelected.clear();
+        await loadReview();
+      } catch (err) {
+        alert('Erro ao ignorar em lote: ' + err.message);
+      }
     });
 
     $('btnRevBulkDelDirect').addEventListener('click', () => {
       const ids = [...fState.revSelected];
       if (!ids.length) return;
       mgr().confirmDelete(`Excluir ${ids.length} vídeo(s) direto da revisão (sem enviar para Ignorados)?`, async () => {
-        await fetch('/api/review/pending', {
-          method: 'DELETE', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ids })
-        });
+        await apiJson('/api/review/pending', 'DELETE', { ids });
         fState.revSelected.clear();
-        loadReview();
+        await loadReview();
       });
     });
 
     $('btnRevBulkRestore').addEventListener('click', async () => {
       const ids = [...fState.revSelected];
       if (!ids.length) return;
-      await fetch('/api/review/restore', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ids })
-      });
-      fState.revSelected.clear();
-      loadReview();
+      try {
+        await apiJson('/api/review/restore', 'POST', { ids });
+        fState.revSelected.clear();
+        await loadReview();
+      } catch (err) {
+        alert('Erro ao restaurar em lote: ' + err.message);
+      }
     });
 
     $('btnRevBulkDelPerm').addEventListener('click', () => {
       const ids = [...fState.revSelected];
       if (!ids.length) return;
       mgr().confirmDelete(`Excluir definitivamente ${ids.length} vídeo(s) dos ignorados?`, async () => {
-        await fetch('/api/review/ignored', {
-          method: 'DELETE', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ids })
-        });
+        await apiJson('/api/review/ignored', 'DELETE', { ids });
         fState.revSelected.clear();
-        loadReview();
+        await loadReview();
       });
     });
 
     window.TV90_FONTES = {
       refreshAll: () => Promise.all([loadFontes(), loadReview()]),
       getSnapshot: () => ({ sources: fState.sources, pending: fState.pending, ignored: fState.ignored }),
-      openReviewWithSource: async (sourceName) => {
-        fState.revMode = 'pending';
+      openReviewWithSource: async (sourceName, mode = 'pending') => {
+        fState.revMode = mode === 'ignored' ? 'ignored' : 'pending';
         fState.revSelected.clear();
         fState.revPage = 1;
-        $('btnRevPending').className = 'btn btn-pri btn-sm';
-        $('btnRevIgnored').className = 'btn btn-sec btn-sm';
+        $('btnRevPending').className = fState.revMode === 'pending' ? 'btn btn-pri btn-sm' : 'btn btn-sec btn-sm';
+        $('btnRevIgnored').className = fState.revMode === 'ignored' ? 'btn btn-pri btn-sm' : 'btn btn-sec btn-sm';
         fState.revFilters = {
           search: '', searchRegex: fState.revFilters.searchRegex, durations: [],
           programas: [], tipos: [], canais: [], dias: [], horarios: [], flags: [], sources: [], alertOnly: false

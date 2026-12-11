@@ -7,32 +7,18 @@ branch: fontes_manager
 
 # Roadmap — TV90
 
-## Melhorias de UI/UX (Concluídas):
-
-- [x] Esconder o ID do Vídeo nas tabelas Grade Atual e Revisão (mantido no tooltip e modais).
-- [x] Paginação minimalista (`<` e `>`) com `title` / `aria-label` em todas as abas.
-- [x] Responsividade para tablet vertical com scroll horizontal, primeira coluna travada (`sticky left-0`) e `whitespace-nowrap` em pills, horários e ações.
-- [x] **Aba Canais:**
-  - [x] Escala de 4 cores (cinza, vermelho, amarelo, verde) em Dias e Horários baseada na razão sobre a média do próprio canal (com `%` no tooltip).
-  - [x] Pills de Dias e Horários centralizadas.
-  - [x] Controles do card superior invertidos (`Todos / Ativos / Inativos / Busca` na esquerda e criação de canal na direita).
-- [x] **Aba Grade Atual:**
-  - [x] Ordem dos filtros unificada (`Busca / Duração Min-Max / Programa / Tipo / Emissora / Dia / Horário / Flag / Canal YT`), com busca `-palavra` e toggle Regex (`.*`).
-  - [x] Pills clicáveis para alternar `Incluir` / `≠ Exceto`, com `Limpar filtros` na frente da linha de pills.
-  - [x] Largura das colunas ajustada (Programa `222px`, Canal/Emissora `84px`, Canal YT `78px`, Ações `74px`).
-  - [x] `Checar Erros` no topo direito, com confirmação antes de executar, progresso exibido apenas durante a execução e botão `X` para interromper e salvar erros parciais; filtro `Erros (N)`.
-  - [x] Modal Editar Vídeos com nome do vídeo no topo, ordem `Programa, Tipo, Emissora, Dia, Horários, Flags` e pills coloridas (com estado `keep` em lote).
-- [x] **Aba Revisão:**
-  - [x] Filtros unificados no mesmo padrão da Grade Atual (`Busca / Duração Min-Max / Programa / Tipo / Emissora / Dia / Horário / Flag / Fonte`), com pills `Incluir / ≠ Exceto` e busca com `-palavra` / Regex (`.*`).
-  - [x] `"Todos na Fila"` transformado em botão toggle com ícone de alerta + badge numérico (desligado por padrão).
-  - [x] Campo **Tipo** incluído no Preview na ordem `Programa / Tipo / Emissora / Dia / Horário / Flag`.
-
+## Próximos passos
+- **Aba `Buscar` integrada no `/lista/` (YouTube Search → Fontes / Revisão)**:
+  - **Barra de busca:** campo de pesquisa (texto ou operadores como `intitle:"..."`), seletor de Tipo (`Vídeos`, `Playlists`, `Canais`, `Todos`), Limite (`20`, `50`, `100`), checkbox `Ocultar já conhecidos` e filtro de duração (para `Vídeos`).
+  - **Tabela de resultados:** Checkbox · **Título** (1ª coluna de dados, com preview para vídeo ou link externo para playlist/canal) · **Tipo** (badge `Vídeo` / `Playlist` / `Canal`) · **Duração / Info** · **Canal YT** · **Status local** (`Grade`, `Revisão`, `Ignorados`, `Fontes`) · **Ações**.
+  - **Ações (por linha e em lote):** vídeos vão para a **Revisão** (`POST /api/review/import` com `sourceName = "Busca · <termo>"`); playlists/canais vão para **Fontes** (`POST /api/fontes`, salvos como inativos em lote ou abrindo o modal pré-preenchido no clique individual).
+  - **Backend (`POST /api/search`):** busca via `yt-dlp --flat-playlist --dump-json` usando o filtro `sp` do YouTube quando houver tipo específico e cruzando IDs/URLs com a base atual.
 
 ---
 
 ## Evolução de Grade, Canais & Modo VCR (Fases)
 
-### Fase 2 — Identidade de Emissora & Canal 40 — Locadora / VHS
+### Fase 1 — Identidade de Emissora & Canal 40 — Locadora / VHS
 - **Vinhetas de transição por emissora (`vinheta` / bumps)**:
   - Permitir cadastrar vídeos curtos (2–60s) do tipo `vinheta` associados a cada emissora (ex.: plim-plim da Globo, vinheta do SBT, Manchete, MTV).
   - Integrar ao fluxo de intervalo do player: `[Programa] → [Vinheta da emissora] → [Comerciais] → [Vinheta] → [Próximo Programa]`, com fallback silencioso caso a emissora ainda não tenha vinhetas cadastradas.
@@ -41,7 +27,7 @@ branch: fontes_manager
   - Regra própria de início: ao sintonizar, sortear `startOffset` apenas no **comecinho** do filme (ex.: 0% a 10% da duração ou primeiros 3–5 min), evitando cair no final/meio avançado.
   - Suporte a vinhetas temáticas de locadora antes do filme (ex.: *"Rebobine antes de devolver"* / *"Pirataria é crime"*).
 
-### Fase 3 — Controles VCR (Teclado + `/controle`) & Filtros Minimalistas
+### Fase 2 — Controles VCR (Teclado + `/controle`) & Filtros Minimalistas
 - **Atalhos de teclado estilo Videocassete (sem poluir a tela da TV)**:
   - **`REW` (Ver do começo)**: volta o vídeo atual para `00:00` (`seekTo(0)`) exibindo OSD retrô `◄◄ REW 00:00`.
   - **`FF` (Próximo vídeo)**: avança para o próximo vídeo do canal/filtro atual (`►► NEXT`) sem precisar trocar de canal.
@@ -60,7 +46,7 @@ branch: fontes_manager
   - Definir se trocar de canal (`CH+` / `CH-`) durante uma maratona faz `EJECT` automático ou mantém o filtro até apertar `EJECT`.
   - Definir se durante o modo maratona os comerciais são pulados (estilo fita VHS) ou mantidos entre episódios.
 
-### Fase 4 — Skin "TV Canguru" (TV + Videocassete Embutido)
+### Fase 3 — Skin "TV Canguru" (TV + Videocassete Embutido)
 - **Nova skin/moldura diegética inspirada nas TVs Canguru anos 90 (TV + VCR)**:
   - Adicionar os botões físicos **`REW`**, **`FF`**, **`PLAY/PAUSE` (ou `REC`)** (com LED indicador aceso quando há filtro/maratona ativa) e **`EJECT`** na parte inferior da moldura da TV, ligados diretamente às ações já validadas na Fase 3.
   - **Slot de fita VHS interativo**: clicar no slot funciona como entrada dedicada para o **Canal 40 — Locadora / VHS** (mesmo canal da Fase 2, mas com entrada física/temática diferenciada).

@@ -94,7 +94,7 @@ if (/[?&]cast(=|&|$)/.test(location.search) && window.top === window) {
    (function() {
   // The JS bundle is the offline-capable source. On HTTP/HTTPS, JSON remains
   // a fallback for deployments that have not copied the generated JS bundle.
-  window.TV90_REMOVIDOS = [];
+  window.TV90_REMOVIDOS = Array.isArray(window.TV90_REMOVIDOS) ? window.TV90_REMOVIDOS : [];
   window.TV90_C90 = [];
   window.TV90_CURTOS = {};
 

@@ -15,11 +15,52 @@ function videoDupKey(id, canal, dia, horarios) {
   return `${String(id || '').trim()}|${String(canal || 'UNKNOWN').trim().toUpperCase()}|${String(dia || 'TODOS').trim().toUpperCase()}|${hrs}`;
 }
 
-function readJsonSafe(file, fallback) {
+function preserveCorruptFile(file, err, logFn) {
   try {
-    if (fs.existsSync(file)) return JSON.parse(fs.readFileSync(file, 'utf8'));
-  } catch (e) {}
-  return fallback;
+    if (file && fs.existsSync(file)) {
+      const dest = `${file}.corrupt.${Date.now()}`;
+      fs.copyFileSync(file, dest);
+      if (typeof logFn === 'function') {
+        logFn(`arquivo corrompido preservado em ${dest}: ${(err && err.message) || err}`);
+      }
+    }
+  } catch (copyErr) {
+    if (typeof logFn === 'function') logFn('erro ao preservar arquivo corrompido:', copyErr.message);
+  }
+}
+
+function createFileSnapshot(filePath, tag, logFn) {
+  try {
+    if (!filePath || !fs.existsSync(filePath)) return null;
+    const backupDir = path.join(path.dirname(filePath), 'backups');
+    fs.mkdirSync(backupDir, { recursive: true });
+    const base = path.basename(filePath);
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const safeTag = String(tag || 'backup').replace(/[^a-zA-Z0-9_-]/g, '_');
+    const dest = path.join(backupDir, `${base}.${stamp}.${safeTag}.bak`);
+    fs.copyFileSync(filePath, dest);
+    const files = fs.readdirSync(backupDir)
+      .filter(f => f.startsWith(`${base}.`) && f.endsWith('.bak'))
+      .sort();
+    while (files.length > 20) {
+      const oldest = files.shift();
+      try { fs.unlinkSync(path.join(backupDir, oldest)); } catch (e) {}
+    }
+    return dest;
+  } catch (e) {
+    if (typeof logFn === 'function') logFn('aviso ao criar snapshot:', e.message);
+    return null;
+  }
+}
+
+function readJsonSafe(file, fallback, logFn) {
+  if (!file || !fs.existsSync(file)) return fallback;
+  try {
+    return JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch (e) {
+    preserveCorruptFile(file, e, logFn);
+    return fallback;
+  }
 }
 
 function writeJsonAtomic(file, obj) {
@@ -28,7 +69,7 @@ function writeJsonAtomic(file, obj) {
   fs.renameSync(file + '.tmp', file);
 }
 
-function createFontesManager({ dataDir, getListaData, addVideosToLista, runYtDlp, formatDuration, log }) {
+function createFontesManager({ dataDir, getListaData, addVideosToLista, runYtDlp, runYtDlpMeta, formatDuration, log }) {
   const FONTES_FILE = path.join(dataDir, 'fontes.json');
   const REVIEW_FILE = path.join(dataDir, 'review.json');
   const IGNORED_FILE = path.join(dataDir, 'ignorados.json');
@@ -54,18 +95,30 @@ function createFontesManager({ dataDir, getListaData, addVideosToLista, runYtDlp
     globalRules: [],
     lastSyncLog: null,
     sources: []
-  });
+  }, log);
   fontesData.autoSync = normalizeAutoSync(fontesData.autoSync);
   if (!Array.isArray(fontesData.globalRules)) fontesData.globalRules = [];
-  let reviewData = readJsonSafe(REVIEW_FILE, { items: [] });
-  let ignoredData = readJsonSafe(IGNORED_FILE, { items: [] });
-  let deadData = readJsonSafe(DEAD_FILE, { checkedAt: null, deadIds: [], reasons: {} });
+  let reviewData = readJsonSafe(REVIEW_FILE, { items: [] }, log);
+  let ignoredData = readJsonSafe(IGNORED_FILE, { items: [] }, log);
+  let deadData = readJsonSafe(DEAD_FILE, { checkedAt: null, deadIds: [], reasons: {} }, log);
   if (!deadData.reasons || typeof deadData.reasons !== 'object') deadData.reasons = {};
 
-  const saveFontes = () => { try { writeJsonAtomic(FONTES_FILE, fontesData); } catch (e) { log('erro salvar fontes:', e.message); } };
-  const saveReview = () => { try { writeJsonAtomic(REVIEW_FILE, reviewData); } catch (e) { log('erro salvar review:', e.message); } };
-  const saveIgnored = () => { try { writeJsonAtomic(IGNORED_FILE, ignoredData); } catch (e) { log('erro salvar ignorados:', e.message); } };
-  const saveDead = () => { try { writeJsonAtomic(DEAD_FILE, deadData); } catch (e) { log('erro salvar dead:', e.message); } };
+  function saveOrThrow(label, file, data, silent = false) {
+    try {
+      writeJsonAtomic(file, data);
+    } catch (e) {
+      log(`erro salvar ${label}:`, e.message);
+      if (!silent) {
+        const err = new Error(`Falha ao gravar ${label} em disco: ${e.message}`);
+        err.isDiskError = true;
+        throw err;
+      }
+    }
+  }
+  const saveFontes = (silent = false) => saveOrThrow('fontes', FONTES_FILE, fontesData, silent);
+  const saveReview = (silent = false) => saveOrThrow('review', REVIEW_FILE, reviewData, silent);
+  const saveIgnored = (silent = false) => saveOrThrow('ignorados', IGNORED_FILE, ignoredData, silent);
+  const saveDead = (silent = false) => saveOrThrow('dead', DEAD_FILE, deadData, silent);
 
   let syncStatus = {
     running: false,
@@ -123,11 +176,52 @@ function createFontesManager({ dataDir, getListaData, addVideosToLista, runYtDlp
     return res;
   }
 
-  async function syncSources(sourceId) {
+  let metaRefreshing = false;
+  async function refreshSourceMeta(src) {
+    if (!src || !src.url || typeof runYtDlpMeta !== 'function') return false;
+    const meta = await runYtDlpMeta(src.url);
+    if (meta) {
+      src.sourceType = meta.sourceType || src.sourceType || '';
+      src.playlistTitle = meta.playlistTitle || '';
+      src.playlistCount = (Number.isFinite(meta.playlistCount) && meta.playlistCount > 0) ? meta.playlistCount : null;
+    }
+    src.metaUpdatedAt = new Date().toISOString();
+    return true;
+  }
+
+  function refreshMetaBatch(targets) {
+    if (metaRefreshing || !targets.length) return false;
+    metaRefreshing = true;
+    (async () => {
+      let cursor = 0;
+      const concurrency = 3;
+      async function worker() {
+        while (cursor < targets.length) {
+          const src = targets[cursor++];
+          try { await refreshSourceMeta(src); } catch (e) {}
+        }
+      }
+      await Promise.all(Array.from({ length: Math.min(concurrency, targets.length) }, worker));
+      saveFontes(true);
+    })().catch((err) => {
+      log('erro refreshMetaBatch:', (err && err.message) || err);
+    }).finally(() => {
+      metaRefreshing = false;
+    });
+    return true;
+  }
+
+  async function syncSources(sourceIdsOrId) {
     if (syncStatus.running) return false;
-    const targets = sourceId
-      ? (fontesData.sources || []).filter(s => s.id === sourceId)
-      : (fontesData.sources || []).filter(s => s.enabled !== false);
+    let targets;
+    if (Array.isArray(sourceIdsOrId) && sourceIdsOrId.length) {
+      const idSet = new Set(sourceIdsOrId.map(String));
+      targets = (fontesData.sources || []).filter(s => idSet.has(s.id));
+    } else if (sourceIdsOrId) {
+      targets = (fontesData.sources || []).filter(s => s.id === sourceIdsOrId);
+    } else {
+      targets = (fontesData.sources || []).filter(s => s.enabled !== false);
+    }
 
     syncStatus = {
       running: true,
@@ -165,6 +259,16 @@ function createFontesManager({ dataDir, getListaData, addVideosToLista, runYtDlp
         try {
           const entries = await runYtDlp(src.url, limit);
           itemLog.fetched = entries.length;
+          if (entries.length > 0) {
+            const isPl = /[?&]list=/i.test(src.url);
+            const firstTitle = String(entries[0].playlist_title || '').trim();
+            if (firstTitle && firstTitle.toLowerCase() !== 'show') src.playlistTitle = firstTitle;
+            if (isPl) {
+              const rawCnt = Number(entries[0].playlist_count) || (limit === 0 ? entries.length : 0);
+              if (rawCnt > 0) src.playlistCount = rawCnt;
+            }
+            src.metaUpdatedAt = new Date().toISOString();
+          }
           for (const e of entries) {
             const vid = String(e.id || '').trim();
             if (!/^[A-Za-z0-9_-]{11}$/.test(vid)) continue;
@@ -221,36 +325,51 @@ function createFontesManager({ dataDir, getListaData, addVideosToLista, runYtDlp
         syncStatus.done++;
       }
       const finIso = new Date().toISOString();
-      if (!sourceId) {
+      if (!sourceIdsOrId) {
         fontesData.autoSync = normalizeAutoSync(fontesData.autoSync);
         fontesData.autoSync.lastRun = finIso;
       }
-      fontesData.lastSyncLog = { at: finIso, sourceId: sourceId || null, items: logItems };
-      saveFontes();
-      saveReview();
+      fontesData.lastSyncLog = { at: finIso, sourceId: Array.isArray(sourceIdsOrId) ? null : (sourceIdsOrId || null), items: logItems };
+      saveFontes(true);
+      saveReview(true);
       syncStatus.running = false;
       syncStatus.currentSource = '';
       syncStatus.finishedAt = finIso;
       log(`sync concluído: +${syncStatus.added} em revisão, ${syncStatus.skipped} conhecidos, ${syncStatus.skippedDuration} curtos`);
-    })();
+    })().catch((err) => {
+      log('erro fatal syncSources:', (err && err.message) || err);
+      syncStatus.running = false;
+      syncStatus.currentSource = '';
+      syncStatus.finishedAt = new Date().toISOString();
+    });
 
     return true;
   }
 
   // Scheduler automático por dias da semana + horário exato (checa a cada 1 min)
   setInterval(() => {
+    const now = new Date();
+    const ymd = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+
+    // Refresh diário leve de metadados das playlists (sem baixar vídeos para revisão)
+    if (fontesData.lastMetaRefreshDate !== ymd && !metaRefreshing && (fontesData.sources || []).length) {
+      const cutoff = Date.now() - 24 * 3600 * 1000;
+      const stale = (fontesData.sources || []).filter(s => !s.metaUpdatedAt || Date.parse(s.metaUpdatedAt) < cutoff);
+      fontesData.lastMetaRefreshDate = ymd;
+      saveFontes(true);
+      if (stale.length) refreshMetaBatch(stale);
+    }
+
     const cfg = normalizeAutoSync(fontesData.autoSync);
     if (!cfg.enabled || syncStatus.running || !cfg.days.length) return;
-    const now = new Date();
     if (!cfg.days.includes(now.getDay())) return;
     const [hh, mm] = String(cfg.time || '03:00').split(':').map(Number);
     const nowMin = now.getHours() * 60 + now.getMinutes();
     const targetMin = (Number.isFinite(hh) ? hh : 3) * 60 + (Number.isFinite(mm) ? mm : 0);
     if (nowMin < targetMin) return;
-    const ymd = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
     if (cfg.lastScheduledDate === ymd) return;
     fontesData.autoSync = { ...cfg, lastScheduledDate: ymd };
-    saveFontes();
+    saveFontes(true);
     log(`iniciando auto-sync agendado (${ymd} ${cfg.time})`);
     syncSources();
   }, 60 * 1000).unref();
@@ -283,7 +402,7 @@ function createFontesManager({ dataDir, getListaData, addVideosToLista, runYtDlp
       deadStatus.deadCount = nextDead.length;
       if (!nextDead.length) deadStatus.checkedAt = null;
     }
-    if (changed) saveDead();
+    if (changed) saveDead(true);
     return nextDead;
   }
 
@@ -342,7 +461,7 @@ function createFontesManager({ dataDir, getListaData, addVideosToLista, runYtDlp
       await Promise.all(Array.from({ length: Math.min(concurrency, ids.length) }, worker));
       const nowIso = new Date().toISOString();
       deadData = { checkedAt: nowIso, deadIds: deadFound, reasons: deadReasons };
-      saveDead();
+      saveDead(true);
       const wasCancelled = deadCancelRequested;
       deadCancelRequested = false;
       deadStatus = {
@@ -356,7 +475,11 @@ function createFontesManager({ dataDir, getListaData, addVideosToLista, runYtDlp
         checkedAt: nowIso
       };
       log(`checagem de links ${wasCancelled ? 'interrompida' : 'concluída'}: ${deadFound.length} erros de ${deadStatus.checked}/${ids.length}`);
-    })();
+    })().catch((err) => {
+      log('erro fatal startDeadCheck:', (err && err.message) || err);
+      deadCancelRequested = false;
+      deadStatus.running = false;
+    });
 
     return true;
   }
@@ -443,8 +566,12 @@ function createFontesManager({ dataDir, getListaData, addVideosToLista, runYtDlp
         syncedOnce: false,
         lastSync: null,
         lastAdded: 0,
+        playlistTitle: '',
+        playlistCount: null,
+        metaUpdatedAt: null,
         rules: Array.isArray(d.rules) ? d.rules : []
       };
+      await refreshSourceMeta(src).catch(() => {});
       fontesData.sources.push(src);
       saveFontes();
       return json(res, 200, { ok: true, source: src });
@@ -466,11 +593,61 @@ function createFontesManager({ dataDir, getListaData, addVideosToLista, runYtDlp
       const corpo = await lerCorpo(req);
       let d = {};
       try { d = JSON.parse(corpo || '{}') || {}; } catch (e) {}
-      const started = await syncSources(d.sourceId || null);
+      const target = Array.isArray(d.sourceIds) && d.sourceIds.length ? d.sourceIds : (d.sourceId || null);
+      const started = await syncSources(target);
       return json(res, started ? 202 : 200, { ok: true, started, syncStatus });
     }
+    if (p === '/api/fontes/refresh-meta' && req.method === 'POST') {
+      const corpo = await lerCorpo(req);
+      let d = {};
+      try { d = JSON.parse(corpo || '{}') || {}; } catch (e) {}
+      const ids = Array.isArray(d.ids) && d.ids.length ? d.ids.map(String) : null;
+      if (ids && ids.length === 1) {
+        const src = (fontesData.sources || []).find(s => s.id === ids[0]);
+        if (!src) return json(res, 404, { ok: false, erro: 'Fonte não encontrada' });
+        await refreshSourceMeta(src);
+        saveFontes();
+        return json(res, 200, { ok: true, source: src });
+      }
+      const targets = ids
+        ? (fontesData.sources || []).filter(s => ids.includes(s.id))
+        : [...(fontesData.sources || [])];
+      const started = refreshMetaBatch(targets);
+      return json(res, started ? 202 : 200, { ok: true, started });
+    }
+    if (p === '/api/fontes/bulk' && req.method === 'PATCH') {
+      const corpo = await lerCorpo(req, 512 * 1024);
+      let d = {};
+      try { d = JSON.parse(corpo || '{}') || {}; } catch (e) { return json(res, 400, { ok: false, erro: 'JSON inválido' }); }
+      const ids = new Set(Array.isArray(d.ids) ? d.ids.map(String) : []);
+      if (!ids.size) return json(res, 400, { ok: false, erro: 'Nenhum ID informado' });
+      let updated = 0;
+      for (const s of (fontesData.sources || [])) {
+        if (!ids.has(s.id)) continue;
+        if (d.enabled !== undefined) s.enabled = !!d.enabled;
+        updated++;
+      }
+      if (updated) saveFontes();
+      return json(res, 200, { ok: true, updated });
+    }
+    if (p === '/api/fontes/bulk' && req.method === 'DELETE') {
+      const corpo = await lerCorpo(req, 512 * 1024);
+      let d = {};
+      try { d = JSON.parse(corpo || '{}') || {}; } catch (e) { return json(res, 400, { ok: false, erro: 'JSON inválido' }); }
+      const ids = new Set(Array.isArray(d.ids) ? d.ids.map(String) : []);
+      if (!ids.size) return json(res, 400, { ok: false, erro: 'Nenhum ID informado' });
+      const before = (fontesData.sources || []).length;
+      const next = (fontesData.sources || []).filter(s => !ids.has(s.id));
+      const deleted = before - next.length;
+      if (deleted) {
+        createFileSnapshot(FONTES_FILE, 'bulk-delete-fontes', log);
+        fontesData.sources = next;
+        saveFontes();
+      }
+      return json(res, 200, { ok: true, deleted });
+    }
     if (p.startsWith('/api/fontes/')) {
-      const id = decodeURIComponent(p.slice('/api/fontes/'.length));
+      const id = p.slice('/api/fontes/'.length);
       const idx = (fontesData.sources || []).findIndex(s => s.id === id);
       if (idx < 0) return json(res, 404, { ok: false, erro: 'Fonte não encontrada' });
       if (req.method === 'PATCH') {
@@ -732,6 +909,7 @@ function createFontesManager({ dataDir, getListaData, addVideosToLista, runYtDlp
   function importFontes(data, mode) {
     const incoming = Array.isArray(data) ? data : (Array.isArray(data && data.sources) ? data.sources : []);
     if (mode === 'replace') {
+      createFileSnapshot(FONTES_FILE, 'replace-fontes', log);
       fontesData = {
         autoSync: normalizeAutoSync((data && data.autoSync) || fontesData.autoSync),
         globalRules: Array.isArray(data && data.globalRules) ? data.globalRules : (fontesData.globalRules || []),
@@ -770,6 +948,7 @@ function createFontesManager({ dataDir, getListaData, addVideosToLista, runYtDlp
     let reviewAdded = 0, ignoredAdded = 0;
     if (review && Array.isArray(review.items)) {
       if (revMode === 'replace') {
+        createFileSnapshot(REVIEW_FILE, 'replace-review', log);
         reviewData = { items: review.items };
         reviewAdded = review.items.length;
       } else {
@@ -790,6 +969,7 @@ function createFontesManager({ dataDir, getListaData, addVideosToLista, runYtDlp
     }
     if (ignored && Array.isArray(ignored.items)) {
       if (igMode === 'replace') {
+        createFileSnapshot(IGNORED_FILE, 'replace-ignored', log);
         ignoredData = { items: ignored.items };
         ignoredAdded = ignored.items.length;
       } else {
@@ -814,4 +994,4 @@ function createFontesManager({ dataDir, getListaData, addVideosToLista, runYtDlp
   return { handleApi, getSnapshot, importFontes, importReviewAndIgnored, pruneDeadIds };
 }
 
-module.exports = { createFontesManager };
+module.exports = { createFontesManager, createFileSnapshot, preserveCorruptFile };
