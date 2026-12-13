@@ -67,12 +67,15 @@
     $('tabGrade').hidden = tab !== 'grade';
     $('tabFontes').hidden = tab !== 'fontes';
     $('tabRevisao').hidden = tab !== 'revisao';
+    if ($('tabBuscar')) $('tabBuscar').hidden = tab !== 'buscar';
     if (tab === 'grade' && mgr() && mgr().renderBulkBar) mgr().renderBulkBar();
     else $('bulkBar').hidden = true;
     if (tab !== 'revisao') $('revBulkBar').hidden = true;
     else renderRevBulkBar();
     if (tab !== 'fontes' && $('fontesBulkBar')) $('fontesBulkBar').hidden = true;
     else if (tab === 'fontes') renderFontesBulkBar();
+    if (tab !== 'buscar' && $('ytBulkBar')) $('ytBulkBar').hidden = true;
+    else if (tab === 'buscar' && window.TV90_BUSCAR && window.TV90_BUSCAR.renderBulkBar) window.TV90_BUSCAR.renderBulkBar();
     if (tab === 'canais' && mgr() && mgr().loadCanaisTab) mgr().loadCanaisTab();
     if (tab === 'fontes') loadFontes().catch(err => console.error('loadFontes:', err));
     if (tab === 'revisao') loadReview().catch(err => console.error('loadReview:', err));
@@ -1395,6 +1398,11 @@
     window.TV90_FONTES = {
       refreshAll: () => Promise.all([loadFontes(), loadReview()]),
       getSnapshot: () => ({ sources: fState.sources, pending: fState.pending, ignored: fState.ignored }),
+      openNewSourcePrefilled: ({ url, name } = {}) => {
+        openSourceModal(null);
+        if (url && $('srcUrl')) $('srcUrl').value = url;
+        if (name && $('srcName')) $('srcName').value = name;
+      },
       openReviewWithSource: async (sourceName, mode = 'pending') => {
         fState.revMode = mode === 'ignored' ? 'ignored' : 'pending';
         fState.revSelected.clear();

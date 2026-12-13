@@ -587,7 +587,7 @@ async function rota(req, res) {
     return res.end(req.method === 'HEAD' ? undefined : bodyBuf);
   }
   if (p === '/lista' || p === '/lista/') return arquivo(res, req, path.join(SITE_DIR, 'lista', 'index.html'));
-  if (p.startsWith('/api/fontes') || p.startsWith('/api/review') || p === '/api/lista/dead-check' || p === '/api/lista/dead-report') {
+  if (p.startsWith('/api/fontes') || p.startsWith('/api/review') || p.startsWith('/api/search') || p === '/api/lista/dead-check' || p === '/api/lista/dead-report') {
     return fontesMgr.handleApi(req, res, p, u, { json, lerCorpo });
   }
   if (p === '/api/canais' || p.startsWith('/api/canais/')) {

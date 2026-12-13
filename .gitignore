@@ -1,3 +1,4 @@
+.agents/
 servidor/node_modules/
 servidor/data/
 data/
@@ -10,3 +11,4 @@ yt-dlp.exe
 __pycache__/
 .DS_Store
 Thumbs.db
+GEMINI.md

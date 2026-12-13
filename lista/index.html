@@ -14,7 +14,7 @@
   <header class="topbar">
     <div class="brand">
       <div>
-        <h1>TV 90 · GERENCIADOR DE LISTA</h1>
+        <span class="brand-title">TV 90 - Fork</span>
         <div class="barras" aria-hidden="true">
           <span style="background:#fff"></span>
           <span style="background:#ffd840"></span>
@@ -23,6 +23,9 @@
           <span style="background:#ff3030"></span>
         </div>
       </div>
+    </div>
+    <div class="topbar-center">
+      <h1>GERENCIADOR DE LISTA</h1>
       <div class="stats" id="statsText">Carregando...</div>
     </div>
     <nav class="top-actions">
@@ -46,6 +49,7 @@
     <button type="button" class="tab-btn active" data-tab="grade">Grade Atual <span class="tab-badge" id="tabBadgeGrade">0</span></button>
     <button type="button" class="tab-btn" data-tab="fontes">Fontes <span class="tab-badge" id="tabBadgeFontes">0</span></button>
     <button type="button" class="tab-btn" data-tab="revisao">Revisão <span class="tab-badge" id="tabBadgeRevisao">0</span></button>
+    <button type="button" class="tab-btn" data-tab="buscar">Buscar <span class="tab-badge" id="tabBadgeBuscar">0</span></button>
   </nav>
 
   <!-- ABA 0: CANAIS -->
@@ -580,6 +584,131 @@
     </div>
   </div>
 
+  <!-- ABA 4: BUSCAR (YouTube Search) -->
+  <main class="container tab-pane" id="tabBuscar" hidden>
+    <section class="card filter-card">
+      <form class="filter-controls yt-search-form" id="ytSearchForm">
+        <div class="search-wrap yt-query-wrap">
+          <input id="ytSearchQuery" type="search" placeholder="Buscar no YouTube (ex: comercial anos 90, intitle:&quot;chaves&quot;)..." autocomplete="off">
+        </div>
+        <select id="ytSearchType" aria-label="Tipo de busca no YouTube">
+          <option value="video" selected>Vídeos</option>
+          <option value="playlist">Playlists</option>
+          <option value="video_playlist">Vídeos + Playlists</option>
+          <option value="channel">Canais</option>
+          <option value="all">Todos</option>
+        </select>
+        <select id="ytSearchLimit" aria-label="Limite de resultados">
+          <option value="20">20 resultados</option>
+          <option value="50" selected>50 resultados</option>
+          <option value="100">100 resultados</option>
+          <option value="150">150 resultados</option>
+        </select>
+        <button type="submit" class="btn btn-pri" id="btnYtSearchRun">Buscar</button>
+      </form>
+
+      <div class="filter-controls yt-filter-bar">
+        <div class="search-wrap search-wrap-rx">
+          <input id="ytResFilter" type="search" placeholder="Filtrar resultados (use -palavra para excluir)...">
+          <button type="button" class="btn-regex-toggle" id="btnYtResRegex" title="Usar Expressão Regular (Regex)" aria-pressed="false">.*</button>
+        </div>
+        <div class="dur-filter-wrap" id="ytDurWrap">
+          <button type="button" class="btn btn-sec dur-btn" id="btnYtDurOpen" aria-expanded="false">+ Duração ▾</button>
+          <div class="dur-popover" id="ytDurPopover" hidden>
+            <div class="dur-pop-inputs">
+              <label>Mín (min) <input id="ytDurMin" type="number" min="0" step="1" placeholder="0"></label>
+              <label>Máx (min) <input id="ytDurMax" type="number" min="0" step="1" placeholder="∞"></label>
+            </div>
+            <div class="dur-pop-presets">
+              <button type="button" class="btn btn-sec btn-sm" data-dmin="" data-dmax="3">&lt; 3m</button>
+              <button type="button" class="btn btn-sec btn-sm" data-dmin="3" data-dmax="20">3–20m</button>
+              <button type="button" class="btn btn-sec btn-sm" data-dmin="20" data-dmax="">&gt; 20m</button>
+            </div>
+            <button type="button" class="btn btn-pri btn-sm dur-apply-btn" id="btnYtDurApply">Aplicar</button>
+          </div>
+        </div>
+        <select id="ytResTypeFilter" aria-label="Filtrar resultados por Tipo">
+          <option value="">+ Tipo</option>
+          <option value="video">Vídeo</option>
+          <option value="playlist">Playlist</option>
+          <option value="channel">Canal</option>
+        </select>
+        <select id="ytResStatusFilter" aria-label="Filtrar resultados por Status">
+          <option value="">+ Status</option>
+          <option value="novo">Novo</option>
+          <option value="grade">Grade</option>
+          <option value="revisao">Revisão</option>
+          <option value="ignorado">Ignorado</option>
+          <option value="fonte">Fonte</option>
+        </select>
+        <input id="ytResChanFilter" type="text" class="prog-filter-input" placeholder="+ Canal YT" autocomplete="off" aria-label="Filtrar resultados por Canal YT">
+        <button type="button" class="btn btn-sec btn-sm yt-toggle-btn" id="btnYtHideKnown" aria-pressed="false" title="Ocultar itens já cadastrados na Grade, Revisão, Ignorados ou Fontes">Ocultar conhecidos</button>
+        <button type="button" class="btn btn-sec btn-sm" id="btnYtCheckEmbed" title="Verificar no YouTube quais vídeos dos resultados não podem ser embedados">Checar Embed</button>
+        <button type="button" class="btn btn-sec btn-sm yt-toggle-btn" id="btnYtHideBlocked" aria-pressed="false" hidden title="Ocultar vídeos bloqueados para embed ou offline">Ocultar bloqueados (0)</button>
+      </div>
+
+      <div class="pills-row" id="ytActivePillsRow" hidden>
+        <button type="button" class="btn btn-sec btn-sm" id="btnYtClearFilters" hidden>Limpar filtros</button>
+        <div class="active-pills-list" id="ytActivePills"></div>
+      </div>
+    </section>
+
+    <section class="card table-card">
+      <div class="select-all-banner" id="ytSelectAllBanner" hidden>
+        <span id="ytSelectAllText"></span>
+        <button type="button" class="btn-link" id="btnYtSelectAllFiltered">Selecionar todos</button>
+      </div>
+      <div class="table-wrap">
+        <table id="searchTable">
+          <thead>
+            <tr>
+              <th class="col-check"><input type="checkbox" id="chkYtPage" title="Selecionar página"></th>
+              <th class="sortable" data-yt-sort="title">Título <span class="sort-ind"></span></th>
+              <th class="sortable" data-yt-sort="type" style="width:78px">Tipo <span class="sort-ind"></span></th>
+              <th class="sortable" data-yt-sort="duration" style="width:68px" title="Duração do vídeo">Dur. <span class="sort-ind"></span></th>
+              <th class="sortable" data-yt-sort="playlist_count" style="width:60px" title="Quantidade de vídeos na playlist">Víds <span class="sort-ind"></span></th>
+              <th class="sortable" data-yt-sort="follower_count" style="width:66px" title="Inscritos do canal">Inscr. <span class="sort-ind"></span></th>
+              <th class="sortable" data-yt-sort="view_count" style="width:68px" title="Visualizações">Views <span class="sort-ind"></span></th>
+              <th class="sortable" data-yt-sort="channel" style="width:145px">Canal YT <span class="sort-ind"></span></th>
+              <th class="sortable" data-yt-sort="localStatus" style="width:124px">Status <span class="sort-ind"></span></th>
+              <th class="col-actions" style="width:94px">Ações</th>
+            </tr>
+          </thead>
+          <tbody id="ytSearchBody">
+            <tr><td colspan="10" class="empty-cell">Digite um termo acima e clique em <strong>Buscar</strong> para pesquisar no YouTube.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="pagination-bar">
+        <div class="page-info" id="ytPageInfo">0 resultados</div>
+        <div class="page-controls">
+          <label class="page-size-label">
+            Por página:
+            <select id="ytPageSizeSelect">
+              <option value="25">25</option>
+              <option value="50" selected>50</option>
+              <option value="100">100</option>
+              <option value="150">150</option>
+            </select>
+          </label>
+          <button type="button" class="btn btn-sec" id="btnYtPrev" title="Página anterior" aria-label="Página anterior">&lt;</button>
+          <span id="ytPageIndicator">1 / 1</span>
+          <button type="button" class="btn btn-sec" id="btnYtNext" title="Próxima página" aria-label="Próxima página">&gt;</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Barra flutuante de ações em lote (Buscar) -->
+  <div class="bulk-bar" id="ytBulkBar" hidden>
+    <span class="bulk-count" id="ytBulkCount">0 selecionados</span>
+    <div class="bulk-actions">
+      <button type="button" class="btn btn-pri" id="btnYtBulkImport">⬇ Importar selecionados</button>
+      <button type="button" class="btn btn-sec" id="btnYtClearSel">Limpar seleção</button>
+    </div>
+  </div>
+
   <!-- Modal Nova / Editar Fonte -->
   <div class="modal-backdrop" id="sourceModal" hidden>
     <div class="modal" role="dialog" aria-modal="true">
@@ -1089,5 +1218,6 @@
 
   <script src="/lista/app.js"></script>
   <script src="/lista/fontes.js"></script>
+  <script src="/lista/buscar.js"></script>
 </body>
 </html>

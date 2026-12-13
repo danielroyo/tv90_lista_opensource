@@ -823,9 +823,10 @@ function initColumnResizers() {
     revTable:    [34, 160, 78, 90, 96, 102, 104, 148, 104, 80, 106],
     canaisTable: [54, 100, 64, 64, 72, 72, 160, 120, 76, 72, 78],
     fontesTable: [34, 220, 80, 180, 82, 72, 64, 72, 80, 92, 110, 164],
+    searchTable: [34, 240, 78, 68, 60, 66, 68, 145, 124, 94],
   };
 
-  ['canaisTable', 'videosTable', 'fontesTable', 'revTable'].forEach((tableId) => {
+  ['canaisTable', 'videosTable', 'fontesTable', 'revTable', 'searchTable'].forEach((tableId) => {
     const tbl = $(tableId);
     if (!tbl) return;
     const headerRow = tbl.querySelector('thead tr:first-child');
