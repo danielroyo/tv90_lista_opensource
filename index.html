@@ -1307,19 +1307,13 @@ body.tv90-app.tv90-chiado #player iframe {
 
 .osd-channel.osd-persistent {
   top: 6%;
-  left: 6%;
-  right: auto;
+  right: 6%;
+  left: auto;
   max-width: 78%;
-  text-align: left;
+  text-align: right;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.osd-channel.osd-persistent ~ .osd-mode-info {
-  left: auto;
-  right: 6%;
-  text-align: right;
 }
 
 .osd-mode-info {
@@ -5828,14 +5822,8 @@ body:not(.fs-mode) .osd-channel {
 
 body:not(.fs-mode) .osd-channel.osd-persistent {
   top: 11%;
-  left: 10.5%;
-  right: auto;
-}
-
-body:not(.fs-mode) .osd-channel.osd-persistent ~ .osd-mode-info {
-  left: auto;
   right: 10.5%;
-  text-align: right;
+  left: auto;
 }
 
 body:not(.fs-mode) .osd-mode-info {
@@ -12652,6 +12640,27 @@ const CHANNELS = (() => {
   const source = window.TV90_LIBRARY_JSON && window.TV90_LIBRARY_JSON.channels;
   if (!Array.isArray(source)) return [];
   const unknownNames = new Set(['UNKNOWN', 'UNKNOWN CHANNEL', 'UNKNWON', 'DESCONHECIDO', 'DESCONHECIDA', 'N/A', 'NULL', 'UNDEFINED']);
+
+  // Pools globais por tipo para canais com agregadorTipo (ex.: VHS -> filme, etc.)
+  const videosByTipo = new Map();
+  const seenByTipo = new Map();
+  for (const ch of source) {
+    if (!ch || !Array.isArray(ch.videos)) continue;
+    for (const v of ch.videos) {
+      if (!v || !v.id) continue;
+      const tp = String(v.tipo || v.effectiveTipo || '').trim().toLowerCase();
+      if (!tp || tp === 'comercial' || tp === 'vinheta') continue;
+      if (!videosByTipo.has(tp)) {
+        videosByTipo.set(tp, []);
+        seenByTipo.set(tp, new Set());
+      }
+      const seen = seenByTipo.get(tp);
+      if (seen.has(v.id)) continue;
+      seen.add(v.id);
+      videosByTipo.get(tp).push({ ...v });
+    }
+  }
+
   return source
     .filter((channel) => {
       if (channel && channel.ativo === false) return false;
@@ -12660,21 +12669,50 @@ const CHANNELS = (() => {
     })
     .map((channel) => {
       const name = String(channel.canal || '').trim().toUpperCase();
+      const agrTipo = String(channel.agregadorTipo || '').trim().toLowerCase();
+      const ownVideos = Array.isArray(channel.videos)
+        ? channel.videos
+            .filter((video) => {
+              if (!video) return false;
+              const vch = String(video.tv90_channel || '').trim().toUpperCase();
+              return !!vch && vch === name && !unknownNames.has(vch);
+            })
+            .map((video) => ({ ...video }))
+        : [];
+
+      if (agrTipo) {
+        const ownBreakVideos = ownVideos.filter((v) => {
+          const tp = String(v.tipo || v.effectiveTipo || '').trim().toLowerCase();
+          return tp === 'vinheta' || tp === 'comercial';
+        });
+        const merged = [];
+        const seen = new Set();
+        for (const v of ownVideos) {
+          const tp = String(v.tipo || v.effectiveTipo || '').trim().toLowerCase();
+          if (tp === 'vinheta' || tp === 'comercial' || seen.has(v.id)) continue;
+          seen.add(v.id);
+          merged.push(v);
+        }
+        const pool = videosByTipo.get(agrTipo) || [];
+        for (const m of pool) {
+          if (seen.has(m.id)) continue;
+          seen.add(m.id);
+          merged.push({ ...m });
+        }
+        return {
+          name: channel.canal,
+          number: channel.numero,
+          agregadorTipo: agrTipo,
+          ownBreakVideos,
+          videos: merged
+        };
+      }
+
       return {
         name: channel.canal,
         number: channel.numero,
-        videos: Array.isArray(channel.videos)
-          ? channel.videos
-              .filter((video) => {
-                if (!video) return false;
-                const vch = String(video.tv90_channel || '').trim().toUpperCase();
-                // Do not synthesize a station for missing or unrecognized
-                // tv90_channel values. Keep only videos explicitly assigned
-                // to the station collection that contains them.
-                return !!vch && vch === name && !unknownNames.has(vch);
-              })
-              .map((video) => ({ ...video }))
-          : []
+        agregadorTipo: '',
+        videos: ownVideos
       };
     })
     .filter((channel) => channel.videos.length > 0)
@@ -13934,9 +13972,10 @@ function activePlaybackVideoId(chIdx) {
 
 function getChannelVinhetas(chIdx) {
   const ch = CHANNELS[chIdx];
-  if (!ch || !Array.isArray(ch.videos)) return [];
+  if (!ch) return [];
+  const srcList = ch.agregadorTipo ? (ch.ownBreakVideos || []) : (ch.videos || []);
   const isKids = typeof currentMode !== 'undefined' && currentMode === 'KIDS';
-  return ch.videos.filter(v => {
+  return srcList.filter(v => {
     if (!v || !v.id || brokenCommercialIds.has(v.id)) return false;
     const tp = String(v.tipo || v.effectiveTipo || '').trim().toLowerCase();
     if (tp !== 'vinheta') return false;
@@ -13958,18 +13997,17 @@ function getCommercialPoolForChannel(chIdx) {
 
   // 1. Comerciais específicos do canal atual
   const ch = CHANNELS[chIdx];
-  if (ch && Array.isArray(ch.videos)) {
-    for (const v of ch.videos) {
-      if (!v || !v.id || seen.has(v.id)) continue;
-      const tp = String(v.tipo || v.effectiveTipo || '').trim().toLowerCase();
-      if (tp === 'comercial') {
-        seen.add(v.id);
-        combined.push(v);
-      }
+  const ownList = ch ? (ch.agregadorTipo ? (ch.ownBreakVideos || []) : (ch.videos || [])) : [];
+  for (const v of ownList) {
+    if (!v || !v.id || seen.has(v.id)) continue;
+    const tp = String(v.tipo || v.effectiveTipo || '').trim().toLowerCase();
+    if (tp === 'comercial') {
+      seen.add(v.id);
+      combined.push(v);
     }
   }
-  // 2. Comerciais globais (canal COMERCIAL)
-  if (Array.isArray(TV90_COMMERCIAL_VIDEOS)) {
+  // 2. Comerciais globais (canal COMERCIAL) — ignorados em canais Modo Locadora/Filmes
+  if (!(ch && ch.agregadorTipo) && Array.isArray(TV90_COMMERCIAL_VIDEOS)) {
     for (const v of TV90_COMMERCIAL_VIDEOS) {
       if (!v || !v.id || seen.has(v.id)) continue;
       seen.add(v.id);
@@ -14124,6 +14162,7 @@ function canPlayCommercialNow() {
     (typeof enduroActive !== 'undefined' && enduroActive);
   if (gameOn) return false;
   const ch = CHANNELS[currentChannel];
+  if (ch && ch.agregadorTipo) return false;
   return !!(ch && !ch.hidden);
 }
 

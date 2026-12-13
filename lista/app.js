@@ -2114,6 +2114,16 @@ document.addEventListener('DOMContentLoaded', () => {
       const numCell = isEditing
         ? `<input type="number" class="ch-edit-num ch-num-input" value="${c.numero ?? ''}" min="1" max="999" placeholder="—">`
         : (c.numero ?? '—');
+      const curAgr = String(c.agregadorTipo || '').trim().toLowerCase();
+      const agrOpts = Object.entries(TIPO_LABELS)
+        .filter(([k]) => k !== 'comercial' && k !== 'vinheta')
+        .map(([k, lbl]) => `<option value="${esc(k)}" ${curAgr === k ? 'selected' : ''}>${esc(lbl)}</option>`)
+        .join('');
+      const agrCell = isEditing
+        ? `<select class="ch-edit-agregador ch-inline-input" style="max-width:115px"><option value="">Nenhum</option>${agrOpts}</select>`
+        : (curAgr
+            ? `<span class="badge" style="background:rgba(167,139,250,0.16);color:#c4b5fd;border:1px solid rgba(167,139,250,0.35);font-size:11px" title="Agrega automaticamente todos os vídeos do tipo ${esc(TIPO_LABELS[curAgr] || curAgr)}">${esc(TIPO_LABELS[curAgr] || curAgr)}</span>`
+            : '—');
       const deadCell = c.deadCount > 0
         ? `<button type="button" class="title-link ch-filter-dead" style="color:#fca5a5" title="Ver erros de ${esc(c.canal)}">${c.deadCount}</button>`
         : '0';
@@ -2126,6 +2136,7 @@ document.addEventListener('DOMContentLoaded', () => {
         <td><input type="checkbox" class="ch-edit-ativo" ${c.ativo !== false ? 'checked' : ''} title="Ativar/desativar canal na TV"></td>
         <td>${canalCell}</td>
         <td>${numCell}</td>
+        <td>${agrCell}</td>
         <td><button type="button" class="title-link ch-filter-videos" title="Filtrar Grade Atual por ${esc(c.canal)}">${c.count || 0}</button></td>
         <td>${deadCell}</td>
         <td>${formatHours(c.totalDuration)}</td>
@@ -2298,11 +2309,13 @@ document.addEventListener('DOMContentLoaded', () => {
       const numRaw = tr.querySelector('.ch-edit-num').value.trim();
       const numero = numRaw === '' ? null : Number(numRaw);
       const ativo = tr.querySelector('.ch-edit-ativo').checked;
+      const agregadorEl = tr.querySelector('.ch-edit-agregador');
+      const agregadorTipo = agregadorEl ? agregadorEl.value : undefined;
       try {
         const r = await fetch('/api/canais/' + encodeURIComponent(orig), {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ canal, numero, ativo })
+          body: JSON.stringify({ canal, numero, ativo, agregadorTipo })
         });
         const j = await r.json();
         if (!r.ok || !j.ok) throw new Error(j.erro || 'Erro ao atualizar canal');

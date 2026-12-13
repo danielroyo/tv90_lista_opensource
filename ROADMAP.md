@@ -13,16 +13,12 @@ branch: fontes_manager
   - Suporte a `vinheta` por emissora + comerciais específicos do canal e globais (com filtro `KIDS` e histórico de não-repetição).
   - Dois fluxos independentes configuráveis na nova 1ª aba `Config`: **Intervalo Entre Programas** (chance %, mín/máx comerciais, teto de duração, vinhetas no random) e **Intervalo no Meio de Programas Grandes** (`Vinheta → Comerciais → Vinheta`, congelando `resumePos` na volta).
   - **OSD com título do programa** (`▶ Título`) exibido na parte inferior ao trocar de canal (configurável em `Geral`).
+- **Canal `VHS` (Canal 99) & Canais Agregadores por Tipo (`agregadorTipo`):**
+  - Coluna `Agregador` na aba `Canais` (`/api/canais`): qualquer canal pode agregar automaticamente todos os vídeos de um tipo específico (`filme`, `desenho`, `serie`, etc.), entrando no zapping ordenado pelo número, bloqueando comerciais no meio do programa e usando apenas vinhetas/comerciais próprios nos intervalos entre programas.
 
 ---
 
 ## Próximos passos — Evolução de Grade, Canais & Modo VCR (Fases)
-
-### Fase 1 (continuação) — Canal 40 — Locadora / VHS
-- **Canal 40 — Locadora / VHS (como canal normal inicialmente):**
-  - Criar o Canal 40 dedicado a `filme` (mantendo 100% YouTube gerenciado pelo `/lista/`).
-  - Regra própria de início: ao sintonizar, sortear `startOffset` apenas no **comecinho** do filme (ex.: 0% a 10% da duração ou primeiros 3–5 min), evitando cair no final/meio avançado.
-  - Suporte a vinhetas temáticas de locadora antes do filme (ex.: *"Rebobine antes de devolver"* / *"Pirataria é crime"*).
 
 ### Fase 2 — Controles VCR (Teclado + `/controle`) & Filtros Minimalistas
 - **Atalhos de teclado estilo Videocassete (sem poluir a tela da TV)**:

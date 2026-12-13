@@ -731,6 +731,7 @@ async function rota(req, res) {
         canal: ch.canal,
         numero: ch.numero ?? null,
         ativo: ch.ativo !== false,
+        agregadorTipo: String(ch.agregadorTipo || '').trim().toLowerCase(),
         count: Array.isArray(ch.videos) ? ch.videos.length : 0
       }));
       return json(res, 200, { ok: true, channels }, req);
@@ -746,10 +747,11 @@ async function rota(req, res) {
       }
       const num = (d.numero === '' || d.numero === null || d.numero === undefined) ? null : Number(d.numero);
       if (num !== null && !Number.isFinite(num)) return json(res, 400, { ok: false, erro: 'Número inválido' });
-      const ch = { canal: nome, numero: num, ativo: d.ativo !== false, videos: [] };
+      const agregadorTipo = String(d.agregadorTipo || '').trim().toLowerCase();
+      const ch = { canal: nome, numero: num, ativo: d.ativo !== false, agregadorTipo, videos: [] };
       listaData.channels.push(ch);
       salvarLista();
-      return json(res, 200, { ok: true, channel: { canal: ch.canal, numero: ch.numero, ativo: ch.ativo, count: 0 } });
+      return json(res, 200, { ok: true, channel: { canal: ch.canal, numero: ch.numero, ativo: ch.ativo, agregadorTipo: ch.agregadorTipo, count: 0 } });
     }
     if (p.startsWith('/api/canais/')) {
       const targetName = p.slice('/api/canais/'.length);
@@ -776,8 +778,12 @@ async function rota(req, res) {
           for (const v of (ch.videos || [])) if (v) v.tv90_channel_number = num;
         }
         if (d.ativo !== undefined) ch.ativo = !!d.ativo;
+        if (d.agregadorTipo !== undefined) {
+          ch.agregadorTipo = String(d.agregadorTipo || '').trim().toLowerCase();
+          delete ch.agregadorFilmes;
+        }
         salvarLista();
-        return json(res, 200, { ok: true, channel: { canal: ch.canal, numero: ch.numero ?? null, ativo: ch.ativo !== false, count: (ch.videos || []).length } });
+        return json(res, 200, { ok: true, channel: { canal: ch.canal, numero: ch.numero ?? null, ativo: ch.ativo !== false, agregadorTipo: String(ch.agregadorTipo || ''), count: (ch.videos || []).length } });
       }
       if (req.method === 'DELETE') {
         const force = u.searchParams.get('force') === '1';
