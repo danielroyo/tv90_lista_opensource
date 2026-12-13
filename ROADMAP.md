@@ -7,22 +7,19 @@ branch: fontes_manager
 
 # Roadmap — TV90
 
-## Próximos passos
-- **Aba `Buscar` integrada no `/lista/` (YouTube Search → Fontes / Revisão)**:
-  - **Barra de busca:** campo de pesquisa (texto ou operadores como `intitle:"..."`), seletor de Tipo (`Vídeos`, `Playlists`, `Canais`, `Todos`), Limite (`20`, `50`, `100`), checkbox `Ocultar já conhecidos` e filtro de duração (para `Vídeos`).
-  - **Tabela de resultados:** Checkbox · **Título** (1ª coluna de dados, com preview para vídeo ou link externo para playlist/canal) · **Tipo** (badge `Vídeo` / `Playlist` / `Canal`) · **Duração / Info** · **Canal YT** · **Status local** (`Grade`, `Revisão`, `Ignorados`, `Fontes`) · **Ações**.
-  - **Ações (por linha e em lote):** vídeos vão para a **Revisão** (`POST /api/review/import` com `sourceName = "Busca · <termo>"`); playlists/canais vão para **Fontes** (`POST /api/fontes`, salvos como inativos em lote ou abrindo o modal pré-preenchido no clique individual).
-  - **Backend (`POST /api/search`):** busca via `yt-dlp --flat-playlist --dump-json` usando o filtro `sp` do YouTube quando houver tipo específico e cruzando IDs/URLs com a base atual.
+## Concluído recentemente
+- **Aba `Buscar` integrada no `/lista/`** (YouTube Search → Fontes / Revisão via `POST /api/search`).
+- **Engine de Intervalos Comerciais, Vinhetas & Aba `Config` (`/api/config` + `data/config.json`):**
+  - Suporte a `vinheta` por emissora + comerciais específicos do canal e globais (com filtro `KIDS` e histórico de não-repetição).
+  - Dois fluxos independentes configuráveis na nova 1ª aba `Config`: **Intervalo Entre Programas** (chance %, mín/máx comerciais, teto de duração, vinhetas no random) e **Intervalo no Meio de Programas Grandes** (`Vinheta → Comerciais → Vinheta`, congelando `resumePos` na volta).
+  - **OSD com título do programa** (`▶ Título`) exibido na parte inferior ao trocar de canal (configurável em `Geral`).
 
 ---
 
-## Evolução de Grade, Canais & Modo VCR (Fases)
+## Próximos passos — Evolução de Grade, Canais & Modo VCR (Fases)
 
-### Fase 1 — Identidade de Emissora & Canal 40 — Locadora / VHS
-- **Vinhetas de transição por emissora (`vinheta` / bumps)**:
-  - Permitir cadastrar vídeos curtos (2–60s) do tipo `vinheta` associados a cada emissora (ex.: plim-plim da Globo, vinheta do SBT, Manchete, MTV).
-  - Integrar ao fluxo de intervalo do player: `[Programa] → [Vinheta da emissora] → [Comerciais] → [Vinheta] → [Próximo Programa]`, com fallback silencioso caso a emissora ainda não tenha vinhetas cadastradas.
-- **Canal 40 — Locadora / VHS (como canal normal inicialmente)**:
+### Fase 1 (continuação) — Canal 40 — Locadora / VHS
+- **Canal 40 — Locadora / VHS (como canal normal inicialmente):**
   - Criar o Canal 40 dedicado a `filme` (mantendo 100% YouTube gerenciado pelo `/lista/`).
   - Regra própria de início: ao sintonizar, sortear `startOffset` apenas no **comecinho** do filme (ex.: 0% a 10% da duração ou primeiros 3–5 min), evitando cair no final/meio avançado.
   - Suporte a vinhetas temáticas de locadora antes do filme (ex.: *"Rebobine antes de devolver"* / *"Pirataria é crime"*).

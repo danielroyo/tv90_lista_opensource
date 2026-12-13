@@ -24,7 +24,114 @@ const PORT = +process.env.PORT || 8090;
 const SITE_DIR = path.resolve(process.env.SITE_DIR || path.join(__dirname, '..'));
 const DATA_FILE = process.env.DATA_FILE || path.join(__dirname, 'data', 'salas.json');
 const LIST_FILE = process.env.LIST_FILE || path.join(path.dirname(DATA_FILE), 'tv90_lista.json');
+const CONFIG_FILE = process.env.CONFIG_FILE || path.join(path.dirname(DATA_FILE), 'config.json');
 const ROOM_TTL = 7 * 24 * 3600 * 1000; // sala sem uso some depois de 7 dias
+
+const DEFAULT_CONFIG = {
+  comerciais: {
+    historicoNaoRepetir: 10,
+    entreProgramas: {
+      ativo: true,
+      chancePercent: 70,
+      minComerciais: 1,
+      maxComerciais: 3,
+      maxDuracaoBlocoSeg: 120,
+      incluirVinhetaNoRandom: true
+    },
+    meioPrograma: {
+      duracaoMinimaProgramaMin: 25,
+      intervaloMinutosMin: 12,
+      intervaloMinutosMax: 18,
+      margemSegurancaMin: 3,
+      minComerciais: 2,
+      maxComerciais: 4,
+      maxDuracaoBlocoSeg: 150,
+      usarVinhetaSaida: true,
+      usarVinhetaVolta: true
+    }
+  },
+  geral: {
+    osdMostrarTituloAoTrocarCanal: true
+  }
+};
+
+function clampInt(val, min, max, fallback) {
+  const n = Math.round(Number(val));
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(min, Math.min(max, n));
+}
+
+function sanitizeConfig(raw) {
+  const src = (raw && typeof raw === 'object') ? raw : {};
+  const c = (src.comerciais && typeof src.comerciais === 'object') ? src.comerciais : {};
+  const ep = (c.entreProgramas && typeof c.entreProgramas === 'object') ? c.entreProgramas : {};
+  const mp = (c.meioPrograma && typeof c.meioPrograma === 'object') ? c.meioPrograma : {};
+  const g = (src.geral && typeof src.geral === 'object') ? src.geral : {};
+
+  const epMin = clampInt(ep.minComerciais, 1, 20, DEFAULT_CONFIG.comerciais.entreProgramas.minComerciais);
+  const epMax = Math.max(epMin, clampInt(ep.maxComerciais, 1, 20, DEFAULT_CONFIG.comerciais.entreProgramas.maxComerciais));
+
+  const mpIntMin = clampInt(mp.intervaloMinutosMin, 1, 180, DEFAULT_CONFIG.comerciais.meioPrograma.intervaloMinutosMin);
+  const mpIntMax = Math.max(mpIntMin, clampInt(mp.intervaloMinutosMax, 1, 180, DEFAULT_CONFIG.comerciais.meioPrograma.intervaloMinutosMax));
+  const mpMin = clampInt(mp.minComerciais, 1, 20, DEFAULT_CONFIG.comerciais.meioPrograma.minComerciais);
+  const mpMax = Math.max(mpMin, clampInt(mp.maxComerciais, 1, 20, DEFAULT_CONFIG.comerciais.meioPrograma.maxComerciais));
+
+  return {
+    comerciais: {
+      historicoNaoRepetir: clampInt(c.historicoNaoRepetir, 0, 100, DEFAULT_CONFIG.comerciais.historicoNaoRepetir),
+      entreProgramas: {
+        ativo: ep.ativo !== undefined ? !!ep.ativo : DEFAULT_CONFIG.comerciais.entreProgramas.ativo,
+        chancePercent: clampInt(ep.chancePercent, 0, 100, DEFAULT_CONFIG.comerciais.entreProgramas.chancePercent),
+        minComerciais: epMin,
+        maxComerciais: epMax,
+        maxDuracaoBlocoSeg: clampInt(ep.maxDuracaoBlocoSeg, 15, 900, DEFAULT_CONFIG.comerciais.entreProgramas.maxDuracaoBlocoSeg),
+        incluirVinhetaNoRandom: ep.incluirVinhetaNoRandom !== undefined ? !!ep.incluirVinhetaNoRandom : DEFAULT_CONFIG.comerciais.entreProgramas.incluirVinhetaNoRandom
+      },
+      meioPrograma: {
+        duracaoMinimaProgramaMin: clampInt(mp.duracaoMinimaProgramaMin, 1, 300, DEFAULT_CONFIG.comerciais.meioPrograma.duracaoMinimaProgramaMin),
+        intervaloMinutosMin: mpIntMin,
+        intervaloMinutosMax: mpIntMax,
+        margemSegurancaMin: clampInt(mp.margemSegurancaMin, 0, 60, DEFAULT_CONFIG.comerciais.meioPrograma.margemSegurancaMin),
+        minComerciais: mpMin,
+        maxComerciais: mpMax,
+        maxDuracaoBlocoSeg: clampInt(mp.maxDuracaoBlocoSeg, 15, 900, DEFAULT_CONFIG.comerciais.meioPrograma.maxDuracaoBlocoSeg),
+        usarVinhetaSaida: mp.usarVinhetaSaida !== undefined ? !!mp.usarVinhetaSaida : DEFAULT_CONFIG.comerciais.meioPrograma.usarVinhetaSaida,
+        usarVinhetaVolta: mp.usarVinhetaVolta !== undefined ? !!mp.usarVinhetaVolta : DEFAULT_CONFIG.comerciais.meioPrograma.usarVinhetaVolta
+      }
+    },
+    geral: {
+      osdMostrarTituloAoTrocarCanal: g.osdMostrarTituloAoTrocarCanal !== undefined ? !!g.osdMostrarTituloAoTrocarCanal : DEFAULT_CONFIG.geral.osdMostrarTituloAoTrocarCanal
+    }
+  };
+}
+
+function loadConfig() {
+  try {
+    if (fs.existsSync(CONFIG_FILE)) {
+      const parsed = JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8'));
+      return sanitizeConfig(parsed);
+    }
+  } catch (e) {
+    log('Erro lendo config.json, usando padrão:', e.message);
+  }
+  return sanitizeConfig(DEFAULT_CONFIG);
+}
+
+function saveConfig(cfg) {
+  const clean = sanitizeConfig(cfg);
+  try {
+    fs.mkdirSync(path.dirname(CONFIG_FILE), { recursive: true });
+    const tmp = CONFIG_FILE + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify(clean, null, 2), 'utf8');
+    fs.renameSync(tmp, CONFIG_FILE);
+  } catch (e) {
+    log('Erro salvando config.json:', e.message);
+    throw e;
+  }
+  return clean;
+}
+
+let appConfig = loadConfig();
 
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
@@ -589,6 +696,34 @@ async function rota(req, res) {
   if (p === '/lista' || p === '/lista/') return arquivo(res, req, path.join(SITE_DIR, 'lista', 'index.html'));
   if (p.startsWith('/api/fontes') || p.startsWith('/api/review') || p.startsWith('/api/search') || p === '/api/lista/dead-check' || p === '/api/lista/dead-report') {
     return fontesMgr.handleApi(req, res, p, u, { json, lerCorpo });
+  }
+  if (p === '/api/config') {
+    if (req.method === 'GET') {
+      return json(res, 200, { ok: true, config: appConfig }, req);
+    }
+    if (req.method === 'PATCH' || req.method === 'PUT') {
+      const corpo = await lerCorpo(req, 64 * 1024);
+      let d = {};
+      try { d = JSON.parse(corpo || '{}'); } catch (e) { return json(res, 400, { ok: false, error: 'JSON inválido' }, req); }
+      const merged = {
+        comerciais: {
+          ...appConfig.comerciais,
+          ...(d.comerciais || {}),
+          entreProgramas: { ...appConfig.comerciais.entreProgramas, ...((d.comerciais && d.comerciais.entreProgramas) || {}) },
+          meioPrograma: { ...appConfig.comerciais.meioPrograma, ...((d.comerciais && d.comerciais.meioPrograma) || {}) }
+        },
+        geral: {
+          ...appConfig.geral,
+          ...(d.geral || {})
+        }
+      };
+      try {
+        appConfig = saveConfig(merged);
+        return json(res, 200, { ok: true, config: appConfig }, req);
+      } catch (e) {
+        return json(res, 500, { ok: false, error: 'Erro ao salvar configuração' }, req);
+      }
+    }
   }
   if (p === '/api/canais' || p.startsWith('/api/canais/')) {
     if (p === '/api/canais' && req.method === 'GET') {

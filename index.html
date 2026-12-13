@@ -1259,18 +1259,20 @@ body.tv90-app.tv90-chiado #player iframe {
 }
 
 .osd-video-title {
-  left: 5%;
+  left: 50%;
+  transform: translateX(-50%);
   bottom: 6%;
-  max-width: 70%;
-  font-size: clamp(14px, 3.2cqw, 26px);
+  max-width: 86%;
+  font-size: clamp(18px, 3.8cqw, 34px);
   line-height: 1.2;
+  text-align: center;
   color: #33ff33;
   cursor: pointer;
   pointer-events: auto;
   text-overflow: ellipsis;
   overflow: hidden;
   white-space: nowrap;
-  padding: 2px 6px;
+  padding: 2px 10px;
   border-radius: 3px;
   transition: opacity 140ms ease, transform 140ms ease, background 150ms ease;
 }
@@ -13851,7 +13853,60 @@ let commercialBreakTimer = null;
 let nextCommercialAt = 0;
 let _commercialBreak = null;
 let _lastCommercialId = '';
+const _recentCommercialIds = [];
 const brokenCommercialIds = new Set();
+
+const TV90_DEFAULT_APP_CONFIG = {
+  comerciais: {
+    historicoNaoRepetir: 10,
+    entreProgramas: {
+      ativo: true,
+      chancePercent: 70,
+      minComerciais: 1,
+      maxComerciais: 3,
+      maxDuracaoBlocoSeg: 120,
+      incluirVinhetaNoRandom: true
+    },
+    meioPrograma: {
+      duracaoMinimaProgramaMin: 25,
+      intervaloMinutosMin: 12,
+      intervaloMinutosMax: 18,
+      margemSegurancaMin: 3,
+      minComerciais: 2,
+      maxComerciais: 4,
+      maxDuracaoBlocoSeg: 150,
+      usarVinhetaSaida: true,
+      usarVinhetaVolta: true
+    }
+  },
+  geral: {
+    osdMostrarTituloAoTrocarCanal: true
+  }
+};
+let TV90_APP_CONFIG = JSON.parse(JSON.stringify(TV90_DEFAULT_APP_CONFIG));
+
+(function loadTv90AppConfig() {
+  if (typeof fetch !== 'function') return;
+  fetch('/api/config', { cache: 'no-store' })
+    .then(r => r.ok ? r.json() : null)
+    .then(j => {
+      if (j && j.ok && j.config) {
+        TV90_APP_CONFIG = {
+          comerciais: {
+            ...TV90_DEFAULT_APP_CONFIG.comerciais,
+            ...(j.config.comerciais || {}),
+            entreProgramas: { ...TV90_DEFAULT_APP_CONFIG.comerciais.entreProgramas, ...((j.config.comerciais && j.config.comerciais.entreProgramas) || {}) },
+            meioPrograma: { ...TV90_DEFAULT_APP_CONFIG.comerciais.meioPrograma, ...((j.config.comerciais && j.config.comerciais.meioPrograma) || {}) }
+          },
+          geral: {
+            ...TV90_DEFAULT_APP_CONFIG.geral,
+            ...(j.config.geral || {})
+          }
+        };
+      }
+    })
+    .catch(() => {});
+})();
 
 function clearCommercialBreakTimer() {
   if (commercialBreakTimer) {
@@ -13861,7 +13916,10 @@ function clearCommercialBreakTimer() {
 }
 
 function nextCommercialDelayMs() {
-  return COMMERCIAL_MIN_MS + Math.random() * (COMMERCIAL_MAX_MS - COMMERCIAL_MIN_MS);
+  const mp = (TV90_APP_CONFIG && TV90_APP_CONFIG.comerciais && TV90_APP_CONFIG.comerciais.meioPrograma) || TV90_DEFAULT_APP_CONFIG.comerciais.meioPrograma;
+  const minMs = Math.max(60000, (Number(mp.intervaloMinutosMin) || 12) * 60000);
+  const maxMs = Math.max(minMs, (Number(mp.intervaloMinutosMax) || 18) * 60000);
+  return minMs + Math.random() * (maxMs - minMs);
 }
 
 function activePlaybackVideoId(chIdx) {
@@ -13874,31 +13932,184 @@ function activePlaybackVideoId(chIdx) {
   return (v && (typeof v === 'string' ? v : v.id)) || '';
 }
 
-function pickRandomCommercialVideo() {
-  if (!Array.isArray(TV90_COMMERCIAL_VIDEOS) || !TV90_COMMERCIAL_VIDEOS.length) return null;
-  let pool = TV90_COMMERCIAL_VIDEOS.filter((v) => v && v.id && !brokenCommercialIds.has(v.id));
-  if (!pool.length) {
-    brokenCommercialIds.clear();
-    pool = TV90_COMMERCIAL_VIDEOS.filter((v) => v && v.id);
+function getChannelVinhetas(chIdx) {
+  const ch = CHANNELS[chIdx];
+  if (!ch || !Array.isArray(ch.videos)) return [];
+  const isKids = typeof currentMode !== 'undefined' && currentMode === 'KIDS';
+  return ch.videos.filter(v => {
+    if (!v || !v.id || brokenCommercialIds.has(v.id)) return false;
+    const tp = String(v.tipo || v.effectiveTipo || '').trim().toLowerCase();
+    if (tp !== 'vinheta') return false;
+    if (isKids && typeof videoEligible === 'function' && !videoEligible(v, 'KIDS')) return false;
+    return true;
+  });
+}
+
+function pickRandomVinheta(chIdx) {
+  const pool = getChannelVinhetas(chIdx);
+  if (!pool.length) return null;
+  return pool[Math.floor(Math.random() * pool.length)] || null;
+}
+
+function getCommercialPoolForChannel(chIdx) {
+  const isKids = typeof currentMode !== 'undefined' && currentMode === 'KIDS';
+  const combined = [];
+  const seen = new Set();
+
+  // 1. Comerciais específicos do canal atual
+  const ch = CHANNELS[chIdx];
+  if (ch && Array.isArray(ch.videos)) {
+    for (const v of ch.videos) {
+      if (!v || !v.id || seen.has(v.id)) continue;
+      const tp = String(v.tipo || v.effectiveTipo || '').trim().toLowerCase();
+      if (tp === 'comercial') {
+        seen.add(v.id);
+        combined.push(v);
+      }
+    }
   }
+  // 2. Comerciais globais (canal COMERCIAL)
+  if (Array.isArray(TV90_COMMERCIAL_VIDEOS)) {
+    for (const v of TV90_COMMERCIAL_VIDEOS) {
+      if (!v || !v.id || seen.has(v.id)) continue;
+      seen.add(v.id);
+      combined.push(v);
+    }
+  }
+
+  let pool = combined.filter(v => !brokenCommercialIds.has(v.id));
+  if (!pool.length && combined.length) {
+    brokenCommercialIds.clear();
+    pool = combined.slice();
+  }
+  if (isKids) {
+    pool = pool.filter(v => (typeof videoEligible === 'function' ? videoEligible(v, 'KIDS') : !!v.kids));
+  }
+  return pool;
+}
+
+function recordCommercialPlayed(id) {
+  if (!id) return;
+  _lastCommercialId = id;
+  const maxHist = Math.max(0, Number(TV90_APP_CONFIG.comerciais.historicoNaoRepetir) || 0);
+  if (maxHist <= 0) return;
+  const idx = _recentCommercialIds.indexOf(id);
+  if (idx >= 0) _recentCommercialIds.splice(idx, 1);
+  _recentCommercialIds.push(id);
+  while (_recentCommercialIds.length > maxHist) _recentCommercialIds.shift();
+}
+
+function pickRandomCommercialVideo(chIdx, excludeIds) {
+  let pool = getCommercialPoolForChannel(chIdx !== undefined ? chIdx : currentChannel);
   if (!pool.length) return null;
   const shortCommercials = pool.filter((v) => {
     const d = Number(v.duration);
     const shortDur = !(Number.isFinite(d) && d > COMMERCIAL_MAX_DURATION_SEC);
-    return shortDur && String(v.show_name || '').trim().toLowerCase() === 'comerciais';
+    return shortDur && (String(v.show_name || '').trim().toLowerCase() === 'comerciais' || String(v.tipo || '').trim().toLowerCase() === 'comercial');
   });
   if (shortCommercials.length) pool = shortCommercials;
   else {
     const anyShort = pool.filter((v) => !(Number(v.duration) > COMMERCIAL_MAX_DURATION_SEC));
     if (anyShort.length) pool = anyShort;
   }
-  if (pool.length > 1 && _lastCommercialId) {
+  if (excludeIds && excludeIds.size > 0 && pool.length > 1) {
+    const notInBlock = pool.filter(v => !excludeIds.has(v.id));
+    if (notInBlock.length) pool = notInBlock;
+  }
+  if (_recentCommercialIds.length && pool.length > 1) {
+    const recentSet = new Set(_recentCommercialIds);
+    const fresh = pool.filter(v => !recentSet.has(v.id));
+    if (fresh.length) pool = fresh;
+  } else if (pool.length > 1 && _lastCommercialId) {
     const nonRepeat = pool.filter((v) => v.id !== _lastCommercialId);
     if (nonRepeat.length) pool = nonRepeat;
   }
   const chosen = pool[Math.floor(Math.random() * pool.length)];
-  if (chosen && chosen.id) _lastCommercialId = chosen.id;
+  if (chosen && chosen.id) recordCommercialPlayed(chosen.id);
   return chosen || null;
+}
+
+function buildBreakQueue(chIdx, type) {
+  const cfg = TV90_APP_CONFIG.comerciais || TV90_DEFAULT_APP_CONFIG.comerciais;
+  const queue = [];
+  const usedIds = new Set();
+
+  if (type === 'meio_programa') {
+    const mp = cfg.meioPrograma || TV90_DEFAULT_APP_CONFIG.comerciais.meioPrograma;
+    if (mp.usarVinhetaSaida) {
+      const vOut = pickRandomVinheta(chIdx);
+      if (vOut) queue.push({ video: vOut, kind: 'vinheta' });
+    }
+    const minC = Math.max(1, Number(mp.minComerciais) || 1);
+    const maxC = Math.max(minC, Number(mp.maxComerciais) || minC);
+    const count = minC + Math.floor(Math.random() * (maxC - minC + 1));
+    let totalDur = 0;
+    const maxBlockSec = Math.max(15, Number(mp.maxDuracaoBlocoSeg) || 150);
+    for (let i = 0; i < count; i++) {
+      const com = pickRandomCommercialVideo(chIdx, usedIds);
+      if (!com) break;
+      const d = Number(com.duration) || 30;
+      if (i > 0 && totalDur + d > maxBlockSec) break;
+      usedIds.add(com.id);
+      totalDur += d;
+      queue.push({ video: com, kind: 'comercial' });
+    }
+    if (mp.usarVinhetaVolta && queue.length > 0) {
+      const vIn = pickRandomVinheta(chIdx);
+      if (vIn) queue.push({ video: vIn, kind: 'vinheta' });
+    }
+    return { queue, maxBlockSec };
+  }
+
+  // entre_programas
+  const ep = cfg.entreProgramas || TV90_DEFAULT_APP_CONFIG.comerciais.entreProgramas;
+  const minC = Math.max(1, Number(ep.minComerciais) || 1);
+  const maxC = Math.max(minC, Number(ep.maxComerciais) || minC);
+  const count = minC + Math.floor(Math.random() * (maxC - minC + 1));
+  const maxBlockSec = Math.max(15, Number(ep.maxDuracaoBlocoSeg) || 120);
+  let totalDur = 0;
+  const vinhetas = ep.incluirVinhetaNoRandom ? getChannelVinhetas(chIdx) : [];
+
+  for (let i = 0; i < count; i++) {
+    const pickVinheta = vinhetas.length > 0 && Math.random() < 0.25;
+    let chosen = null;
+    let kind = 'comercial';
+    if (pickVinheta) {
+      chosen = vinhetas[Math.floor(Math.random() * vinhetas.length)];
+      kind = 'vinheta';
+    } else {
+      chosen = pickRandomCommercialVideo(chIdx, usedIds);
+    }
+    if (!chosen) continue;
+    const d = Number(chosen.duration) || 30;
+    if (i > 0 && totalDur + d > maxBlockSec) break;
+    if (kind === 'comercial') usedIds.add(chosen.id);
+    totalDur += d;
+    queue.push({ video: chosen, kind });
+  }
+  return { queue, maxBlockSec };
+}
+
+function advanceCommercialBreakQueue() {
+  if (!_commercialBreak || !Array.isArray(_commercialBreak.queue)) return false;
+  const brk = _commercialBreak;
+  const elapsedSec = (Date.now() - (brk.startedAt || Date.now())) / 1000;
+  let nextIdx = (brk.queueIndex || 0) + 1;
+
+  // Se estourou o tempo máximo do bloco, pula comerciais restantes (mantém só a vinheta de volta se for a última)
+  if (brk.maxBlockSec && elapsedSec >= brk.maxBlockSec) {
+    const lastIdx = brk.queue.length - 1;
+    if (brk.type === 'meio_programa' && nextIdx <= lastIdx && brk.queue[lastIdx] && brk.queue[lastIdx].kind === 'vinheta') {
+      nextIdx = lastIdx;
+    } else {
+      return false;
+    }
+  }
+
+  if (nextIdx >= brk.queue.length) return false;
+  brk.queueIndex = nextIdx;
+  brk.video = brk.queue[nextIdx].video;
+  return true;
 }
 
 function canPlayCommercialNow() {
@@ -13920,12 +14131,12 @@ function finishCommercialBreak(reschedule) {
   if (!_commercialBreak) return false;
   const brk = _commercialBreak;
   _commercialBreak = null;
-  const st = channelState[brk.chIdx];
-  if (st && st.videoIndex >= 0) {
-    st.startOffset = Math.max(0, Number(brk.resumePos) || 0);
-    st.startWallTime = Date.now();
-    if (isRealisticBroadcastChannel(brk.chIdx)) {
-      advanceRealisticBroadcastChannel(brk.chIdx, Date.now());
+  if (brk.type !== 'entre_programas') {
+    const st = channelState[brk.chIdx];
+    if (st && st.videoIndex >= 0) {
+      // Volta exatamente no ponto onde parou (sem descontar o tempo do comercial na grade ao vivo)
+      st.startOffset = Math.max(0, Number(brk.resumePos) || 0);
+      st.startWallTime = Date.now();
     }
   }
   if (reschedule !== false) scheduleNextCommercial(true);
@@ -13934,31 +14145,52 @@ function finishCommercialBreak(reschedule) {
 
 function tryTriggerCommercialBreak() {
   commercialBreakTimer = null;
-  if (!commercials_enabled || !powered || !TV90_COMMERCIAL_VIDEOS.length) return;
+  if (!commercials_enabled || !powered) return;
   if (_commercialBreak) return;
   if (!canPlayCommercialNow() || !videoStartedPlaying) {
     commercialBreakTimer = setTimeout(tryTriggerCommercialBreak, 5000);
     return;
   }
-  const com = pickRandomCommercialVideo();
-  if (!com) {
-    scheduleNextCommercial(true);
-    return;
-  }
+
+  const mp = (TV90_APP_CONFIG && TV90_APP_CONFIG.comerciais && TV90_APP_CONFIG.comerciais.meioPrograma) || TV90_DEFAULT_APP_CONFIG.comerciais.meioPrograma;
+  const ch = CHANNELS[currentChannel];
+  const st = channelState[currentChannel];
+  const curVid = ch && st && ch.videos ? ch.videos[st.videoIndex] : null;
+  const durSec = curVid ? Number(curVid.duration) || 0 : 0;
+  const minDurSec = Math.max(60, (Number(mp.duracaoMinimaProgramaMin) || 25) * 60);
+  const marginSec = Math.max(0, (Number(mp.margemSegurancaMin) || 3) * 60);
+
   const now = Date.now();
   const hasFreshReport = typeof lastReportedCurrentTime === 'number' &&
     lastReportedCurrentTime >= 0 &&
     typeof lastReportedCurrentTimeAt === 'number' &&
     now - lastReportedCurrentTimeAt < 10000;
   const resumePos = hasFreshReport ? lastReportedCurrentTime : Math.max(0, currentVideoTimeOf(currentChannel));
+
+  // Só interrompe programas grandes e respeita margem final sem corte
+  if (durSec > 0 && (durSec < minDurSec || (durSec - resumePos) <= marginSec)) {
+    scheduleNextCommercial(true);
+    return;
+  }
+
+  const { queue, maxBlockSec } = buildBreakQueue(currentChannel, 'meio_programa');
+  if (!queue.length) {
+    scheduleNextCommercial(true);
+    return;
+  }
+
   _commercialBreak = {
+    type: 'meio_programa',
     chIdx: currentChannel,
-    video: com,
+    queue,
+    queueIndex: 0,
+    video: queue[0].video,
     resumePos,
+    maxBlockSec,
     startedAt: now
   };
   nextCommercialAt = 0;
-  console.log('[Canal 90] Intervalo comercial:', com.id, com.title || '');
+  console.log('[Canal 90] Intervalo no meio do programa:', queue.length, 'itens');
   loadCurrentChannel();
 }
 
@@ -15004,9 +15236,37 @@ function ytDiag(txt) {
 function goToNextVideoInChannel(activePlaybackEnd = false) {
   if (!powered) return;
   if (_commercialBreak && _commercialBreak.chIdx === currentChannel) {
+    if (advanceCommercialBreakQueue()) {
+      loadCurrentChannel();
+      return;
+    }
+    const wasBetweenPrograms = _commercialBreak.type === 'entre_programas';
     finishCommercialBreak(true);
-    loadCurrentChannel();
-    return;
+    if (!wasBetweenPrograms) {
+      loadCurrentChannel();
+      return;
+    }
+    // Se era intervalo entre programas, segue abaixo para carregar o próximo programa!
+  } else if (activePlaybackEnd && !onC90() && (typeof currentMode === 'undefined' || currentMode !== 'MUSICA')) {
+    const ep = TV90_APP_CONFIG && TV90_APP_CONFIG.comerciais && TV90_APP_CONFIG.comerciais.entreProgramas;
+    if (ep && ep.ativo && Math.random() * 100 < (Number(ep.chancePercent) || 0)) {
+      const { queue, maxBlockSec } = buildBreakQueue(currentChannel, 'entre_programas');
+      if (queue.length) {
+        _commercialBreak = {
+          type: 'entre_programas',
+          chIdx: currentChannel,
+          queue,
+          queueIndex: 0,
+          video: queue[0].video,
+          resumePos: 0,
+          maxBlockSec,
+          startedAt: Date.now()
+        };
+        console.log('[Canal 90] Intervalo entre programas:', queue.length, 'itens');
+        loadCurrentChannel();
+        return;
+      }
+    }
   }
   if (_plantaoVolta) {
     const v = _plantaoVolta;
@@ -15932,6 +16192,24 @@ function showChannelOsd(durationMs = 2000) {
       osdChannelEl.classList.remove('visible');
       chTimer = null;
     }, durationMs);
+  }
+
+  const showTitle = !!(TV90_APP_CONFIG && TV90_APP_CONFIG.geral && TV90_APP_CONFIG.geral.osdMostrarTituloAoTrocarCanal);
+  if (showTitle && typeof showVideoTitleOsd === 'function') {
+    let progTitle = '';
+    if (_commercialBreak && _commercialBreak.chIdx === currentChannel && _commercialBreak.video) {
+      progTitle = _commercialBreak.video.title || 'Intervalo Comercial';
+    } else {
+      const st = channelState[currentChannel];
+      const v = ch.videos && st ? ch.videos[st.videoIndex] : null;
+      if (v && v.title) progTitle = v.title;
+    }
+    if (progTitle && typeof _currentVideoTitle !== 'undefined') {
+      _currentVideoTitle = progTitle;
+    }
+    if (_currentVideoTitle) {
+      showVideoTitleOsd(Math.max(durationMs, 3500));
+    }
   }
 }
 

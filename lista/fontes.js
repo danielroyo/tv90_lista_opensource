@@ -63,6 +63,7 @@
   function switchTab(tab) {
     fState.activeTab = tab;
     document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+    if ($('tabConfig')) $('tabConfig').hidden = tab !== 'config';
     if ($('tabCanais')) $('tabCanais').hidden = tab !== 'canais';
     $('tabGrade').hidden = tab !== 'grade';
     $('tabFontes').hidden = tab !== 'fontes';
@@ -76,6 +77,7 @@
     else if (tab === 'fontes') renderFontesBulkBar();
     if (tab !== 'buscar' && $('ytBulkBar')) $('ytBulkBar').hidden = true;
     else if (tab === 'buscar' && window.TV90_BUSCAR && window.TV90_BUSCAR.renderBulkBar) window.TV90_BUSCAR.renderBulkBar();
+    if (tab === 'config' && window.TV90_CONFIG && window.TV90_CONFIG.load) window.TV90_CONFIG.load();
     if (tab === 'canais' && mgr() && mgr().loadCanaisTab) mgr().loadCanaisTab();
     if (tab === 'fontes') loadFontes().catch(err => console.error('loadFontes:', err));
     if (tab === 'revisao') loadReview().catch(err => console.error('loadReview:', err));
