@@ -9203,8 +9203,9 @@ body.sala-mode .menu-reset-btn.focused::before {
 /* The General settings page has many two-line options. Keep each row at its
    natural height instead of flex-shrinking it until its description collides
    with the next row. The list scrolls only on smaller screens. */
-#menuOverlay.um[data-screen="geral"] .um-list {
+#menuOverlay.um:is([data-screen="geral"], [data-screen="esp-tipos"], [data-screen="esp-maratona"]) .um-list {
   justify-content: flex-start;
+  min-height: 0;
   gap: min(.8cqh, .7cqw);
   overflow-y: auto;
   overflow-x: hidden;
@@ -9215,7 +9216,7 @@ body.sala-mode .menu-reset-btn.focused::before {
   scrollbar-color: rgba(var(--txr, 0, 255, 0), .45) transparent;
 }
 
-#menuOverlay.um[data-screen="geral"] .um-row {
+#menuOverlay.um:is([data-screen="geral"], [data-screen="esp-tipos"], [data-screen="esp-maratona"]) .um-row {
   flex: 0 0 auto;
   min-height: clamp(26px, 6.2cqh, 48px);
   padding: .45cqh 1.4cqw;
@@ -9224,12 +9225,12 @@ body.sala-mode .menu-reset-btn.focused::before {
   line-height: 1.12;
 }
 
-#menuOverlay.um[data-screen="geral"] .um-row .lm-lbl {
+#menuOverlay.um:is([data-screen="geral"], [data-screen="esp-tipos"], [data-screen="esp-maratona"]) .um-row .lm-lbl {
   min-width: 0;
   line-height: 1.12;
 }
 
-#menuOverlay.um[data-screen="geral"] .um-row .lm-lbl small {
+#menuOverlay.um:is([data-screen="geral"], [data-screen="esp-tipos"], [data-screen="esp-maratona"]) .um-row .lm-lbl small {
   display: block;
   margin-top: .08em;
   font-size: .62em;
@@ -9237,14 +9238,20 @@ body.sala-mode .menu-reset-btn.focused::before {
   letter-spacing: 0;
 }
 
-#menuOverlay.um[data-screen="geral"] .um-row .lm-right {
+#menuOverlay.um:is([data-screen="geral"], [data-screen="esp-tipos"], [data-screen="esp-maratona"]) .um-row .lm-right {
   flex: none;
   margin-left: .5cqw;
 }
 
-#menuOverlay.um[data-screen="geral"] .um-row:focus,
-#menuOverlay.um[data-screen="geral"] .um-row.focused {
+#menuOverlay.um:is([data-screen="geral"], [data-screen="esp-tipos"], [data-screen="esp-maratona"]) .um-row:focus,
+#menuOverlay.um:is([data-screen="geral"], [data-screen="esp-tipos"], [data-screen="esp-maratona"]) .um-row.focused {
   scroll-margin-block: 1cqh;
+}
+
+#menuOverlay.um:is([data-screen="esp-tipos"], [data-screen="esp-maratona"]) .um-row {
+  min-height: clamp(34px, 7.6cqh, 58px);
+  padding: .55cqh 1.6cqw;
+  font-size: clamp(15px, min(3.3cqw, 4.1cqh), 38px);
 }
 
 </style>
@@ -9449,41 +9456,6 @@ body.sala-mode .menu-reset-btn.focused::before {
     <div class="vhs-tracking" id="vhsTracking">
     </div>
     <div class="menu-overlay" id="menuOverlay">
-    </div>
-    <div class="pong-overlay" id="pongOverlay">
-     <canvas height="480" id="pongCanvas" width="640">
-     </canvas>
-     <div class="pong-hint">
-      ↑↓ MOVER  ESPAÇO PAUSE  P ESC SAIR
-     </div>
-    </div>
-    <div class="snake-overlay" id="snakeOverlay">
-     <canvas height="480" id="snakeCanvas" width="640">
-     </canvas>
-     <div class="pong-hint">
-      ↑↓←→ MOVER  ESPAÇO PAUSE  J ESC SAIR
-     </div>
-    </div>
-    <div class="enduro-overlay" id="enduroOverlay">
-     <canvas height="480" id="enduroCanvas" width="640">
-     </canvas>
-     <div class="pong-hint">
-      ←→ DIREÇÃO  ESPAÇO PAUSE  X ESC SAIR
-     </div>
-     <button class="enduro-again" hidden="" id="enduroAgain" type="button">
-      JOGAR NOVAMENTE
-     </button>
-    </div>
-    <div aria-hidden="true" class="game-pause-overlay" id="gamePauseOverlay">
-     <div class="game-pause-title">
-      PAUSE
-     </div>
-     <button aria-label="Continuar (barra de espaço)" class="game-pause-key" id="gamePauseKey" type="button">
-      ESPAÇO
-     </button>
-     <div class="game-pause-sub">
-      Aperte ESPAÇO ou clique acima para continuar
-     </div>
     </div>
    </div>
    <img alt="" class="tv-frame" draggable="false" id="tvFrame"/>
@@ -10396,33 +10368,20 @@ body.sala-mode .menu-reset-btn.focused::before {
         Música (modo)
        </span>
       </li>
-      <li data-action="pong">
+      <li data-action="vcr-rew">
        <b class="kbd">
-        P
+        [
        </b>
        <span>
-        Game Ping
+        Ver do começo (REW)
        </span>
       </li>
-      <li data-action="snake">
+      <li data-action="vcr-ff">
        <b class="kbd">
-        J
+        ]
        </b>
        <span>
-        Jogo da Cobrinha
-       </span>
-      </li>
-      <li class="locked" data-action="enduro" id="shortcutEnduroItem">
-       <b class="kbd">
-        <span class="kbd-letter">
-         X
-        </span>
-        <span aria-label="bloqueado" class="kbd-lock">
-         🔒
-        </span>
-       </b>
-       <span>
-        Caranga
+        Próximo vídeo (FF)
        </span>
       </li>
      </ul>
@@ -10689,12 +10648,12 @@ body.sala-mode .menu-reset-btn.focused::before {
         troca entre Clássico, Ao Vivo, Kids e Música
        </span>
       </li>
-      <li class="how-jogos">
+      <li>
        <b>
-        Jogos
+        Sessão Especial
        </b>
        <span>
-        Ping, Cobrinha e um jogo secreto pra desbloquear
+        Travar no programa atual, filtrar por tipo ou fazer maratona de qualquer programa
        </span>
       </li>
       <li>
@@ -10913,38 +10872,6 @@ body.sala-mode .menu-reset-btn.focused::before {
   <button aria-label="Sair da tela cheia" class="fs-exit-btn" id="fsExitBtn" title="Sair da tela cheia" type="button">
    ×
   </button>
-  <div class="game-side-btns" id="gameSideBtns">
-   <button aria-label="Pausar o jogo" class="game-side-btn" id="gameBtnPause" type="button">
-    <span class="gsb-ico">
-     ❚❚
-    </span>
-    <span class="gsb-txt">
-     PAUSE
-    </span>
-   </button>
-   <button aria-label="Sair do jogo" class="game-side-btn" id="gameBtnExit" type="button">
-    <span class="gsb-ico">
-     ✕
-    </span>
-    <span class="gsb-txt">
-     SAIR
-    </span>
-   </button>
-  </div>
-  <div aria-hidden="true" class="game-joypad" id="gameJoypad">
-   <button aria-label="Cima" class="game-joypad-btn jp-up" data-jp-key="ArrowUp">
-    ▲
-   </button>
-   <button aria-label="Esquerda" class="game-joypad-btn jp-left" data-jp-key="ArrowLeft">
-    ◀
-   </button>
-   <button aria-label="Direita" class="game-joypad-btn jp-right" data-jp-key="ArrowRight">
-    ▶
-   </button>
-   <button aria-label="Baixo" class="game-joypad-btn jp-down" data-jp-key="ArrowDown">
-    ▼
-   </button>
-  </div>
   <div aria-hidden="true" class="fs-logo" id="fsLogo">
    <div class="fs-logo-text">
     TV 90 – FORK
@@ -14157,10 +14084,7 @@ function canPlayCommercialNow() {
   if (typeof lateNightSession !== 'undefined' && lateNightSession.active) return false;
   if (typeof plantaoState !== 'undefined' && plantaoState) return false;
   if (typeof currentMode !== 'undefined' && currentMode === 'MUSICA') return false;
-  const gameOn = (typeof pongActive !== 'undefined' && pongActive) ||
-    (typeof snakeActive !== 'undefined' && snakeActive) ||
-    (typeof enduroActive !== 'undefined' && enduroActive);
-  if (gameOn) return false;
+  if (typeof _especialState !== 'undefined' && _especialState) return false;
   const ch = CHANNELS[currentChannel];
   if (ch && ch.agregadorTipo) return false;
   return !!(ch && !ch.hidden);
@@ -14180,6 +14104,221 @@ function finishCommercialBreak(reschedule) {
   }
   if (reschedule !== false) scheduleNextCommercial(true);
   return true;
+}
+
+// ===== SESSÃO ESPECIAL & CONTROLES VCR (REW / FF) =====
+let _especialState = null;
+let _especialProgramsCache = [];
+let _especialAllChannels = false;
+const ESPECIAL_TIPO_LABELS = {
+  desenho: 'Desenho',
+  serie: 'Série',
+  filme: 'Filme',
+  novela: 'Novela',
+  variedades: 'Variedades',
+  jornal: 'Jornal',
+  esporte: 'Esporte',
+  musica: 'Música',
+  infantil: 'Infantil',
+  humor: 'Humor',
+  documentario: 'Documentário'
+};
+
+function showEspecialOsd(msg) {
+  if (typeof showFilterOsd === 'function') {
+    showFilterOsd(msg);
+  }
+}
+
+function getCurrentPlayingVideo() {
+  if (_especialState && _especialState.videos && _especialState.videos.length) {
+    return _especialState.videos[_especialState.index] || null;
+  }
+  const ch = CHANNELS[currentChannel];
+  const st = channelState[currentChannel];
+  if (ch && st && Array.isArray(ch.videos) && st.videoIndex >= 0) {
+    return ch.videos[st.videoIndex] || null;
+  }
+  return null;
+}
+
+function getCurrentShowName() {
+  const v = getCurrentPlayingVideo();
+  return v ? String(v.show_name || '').trim() : '';
+}
+
+function getEspecialTipoLabels(chIdx) {
+  const ch = CHANNELS[chIdx];
+  if (!ch || !Array.isArray(ch.videos)) return [];
+  const isKids = typeof currentMode !== 'undefined' && currentMode === 'KIDS';
+  const counts = new Map();
+  for (const v of ch.videos) {
+    if (!v || !v.id) continue;
+    const tp = String(v.tipo || v.effectiveTipo || '').trim().toLowerCase();
+    if (!tp || tp === 'comercial' || tp === 'vinheta') continue;
+    if (isKids && typeof videoEligible === 'function' && !videoEligible(v, 'KIDS')) continue;
+    counts.set(tp, (counts.get(tp) || 0) + 1);
+  }
+  return Array.from(counts.entries())
+    .map(([tipo, count]) => ({ tipo, label: ESPECIAL_TIPO_LABELS[tipo] || (tipo.charAt(0).toUpperCase() + tipo.slice(1)), count }))
+    .sort((a, b) => a.label.localeCompare(b.label, 'pt-BR'));
+}
+
+function getAllEspecialPrograms(allChannels) {
+  const isKids = typeof currentMode !== 'undefined' && currentMode === 'KIDS';
+  const map = new Map();
+  const listCh = allChannels ? CHANNELS : (CHANNELS[currentChannel] ? [CHANNELS[currentChannel]] : []);
+  for (const ch of listCh) {
+    if (!ch || ch.hidden || !Array.isArray(ch.videos)) continue;
+    for (const v of ch.videos) {
+      if (!v || !v.id) continue;
+      const tp = String(v.tipo || v.effectiveTipo || '').trim().toLowerCase();
+      if (tp === 'comercial' || tp === 'vinheta') continue;
+      if (isKids && typeof videoEligible === 'function' && !videoEligible(v, 'KIDS')) continue;
+      const name = String(v.show_name || '').trim();
+      if (!name) continue;
+      const key = name.toLowerCase();
+      if (!map.has(key)) map.set(key, { key, name, videos: [], seen: new Set() });
+      const entry = map.get(key);
+      if (entry.seen.has(v.id)) continue;
+      entry.seen.add(v.id);
+      entry.videos.push(v);
+    }
+  }
+  _especialProgramsCache = Array.from(map.values())
+    .map(e => ({ key: e.key, name: e.name, videos: e.videos, count: e.videos.length }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+  return _especialProgramsCache;
+}
+
+function startEspecialShow() {
+  const showName = getCurrentShowName();
+  if (!showName) return;
+  const ch = CHANNELS[currentChannel];
+  if (!ch || !Array.isArray(ch.videos)) return;
+  const isKids = typeof currentMode !== 'undefined' && currentMode === 'KIDS';
+  const targetKey = showName.toLowerCase();
+  const curVid = getCurrentPlayingVideo();
+  const videos = [];
+  const seen = new Set();
+  for (const v of ch.videos) {
+    if (!v || !v.id || seen.has(v.id)) continue;
+    const tp = String(v.tipo || v.effectiveTipo || '').trim().toLowerCase();
+    if (tp === 'comercial' || tp === 'vinheta') continue;
+    if (isKids && typeof videoEligible === 'function' && !videoEligible(v, 'KIDS')) continue;
+    if (String(v.show_name || '').trim().toLowerCase() !== targetKey) continue;
+    seen.add(v.id);
+    videos.push(v);
+  }
+  if (!videos.length) return;
+  const curIdx = curVid ? videos.findIndex(v => v.id === curVid.id) : -1;
+  const label = showName.toUpperCase();
+  _especialState = {
+    kind: 'show',
+    label,
+    chIdx: currentChannel,
+    videos,
+    index: curIdx >= 0 ? curIdx : 0,
+    keepOffset: curIdx >= 0
+  };
+  showEspecialOsd('► ESPECIAL: ' + label);
+  if (curIdx < 0) loadCurrentChannel();
+}
+
+function startEspecialTipo(tipo) {
+  const tpTarget = String(tipo || '').trim().toLowerCase();
+  const ch = CHANNELS[currentChannel];
+  if (!tpTarget || !ch || !Array.isArray(ch.videos)) return;
+  const isKids = typeof currentMode !== 'undefined' && currentMode === 'KIDS';
+  const curVid = getCurrentPlayingVideo();
+  const videos = [];
+  const seen = new Set();
+  for (const v of ch.videos) {
+    if (!v || !v.id || seen.has(v.id)) continue;
+    const tp = String(v.tipo || v.effectiveTipo || '').trim().toLowerCase();
+    if (tp !== tpTarget) continue;
+    if (isKids && typeof videoEligible === 'function' && !videoEligible(v, 'KIDS')) continue;
+    seen.add(v.id);
+    videos.push(v);
+  }
+  if (!videos.length) return;
+  // Embaralha a lista para variar a ordem
+  for (let i = videos.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [videos[i], videos[j]] = [videos[j], videos[i]];
+  }
+  const curIdx = curVid ? videos.findIndex(v => v.id === curVid.id) : -1;
+  const tipoLbl = (ESPECIAL_TIPO_LABELS[tpTarget] || tpTarget).toUpperCase();
+  const label = ch.name + ' · ' + tipoLbl;
+  _especialState = {
+    kind: 'tipo',
+    label,
+    chIdx: currentChannel,
+    videos,
+    index: curIdx >= 0 ? curIdx : 0,
+    keepOffset: curIdx >= 0
+  };
+  showEspecialOsd('► ESPECIAL: ' + label);
+  if (curIdx < 0) loadCurrentChannel();
+}
+
+function startEspecialMaratona(progIdx) {
+  const prog = _especialProgramsCache[progIdx];
+  if (!prog || !prog.videos || !prog.videos.length) return;
+  const curVid = getCurrentPlayingVideo();
+  const videos = prog.videos.slice();
+  const curIdx = curVid ? videos.findIndex(v => v.id === curVid.id) : -1;
+  const label = prog.name.toUpperCase();
+  _especialState = {
+    kind: 'maratona',
+    label,
+    chIdx: currentChannel,
+    videos,
+    index: curIdx >= 0 ? curIdx : 0,
+    keepOffset: curIdx >= 0
+  };
+  showEspecialOsd('► ESPECIAL: ' + label);
+  if (curIdx < 0) {
+    if (_commercialBreak) finishCommercialBreak(false);
+    loadCurrentChannel();
+  }
+}
+
+function stopEspecial(silent, reloadChannel) {
+  if (!_especialState) return;
+  _especialState = null;
+  if (!silent) showEspecialOsd('■ TV AO VIVO');
+  if (typeof scheduleNextCommercial === 'function') scheduleNextCommercial(true);
+  if (reloadChannel && powered) loadCurrentChannel();
+}
+
+function vcrRewind() {
+  if (!powered) return;
+  try {
+    if (typeof sendYTCommand === 'function') sendYTCommand('seekTo', [0, true]);
+  } catch (e) {}
+  if (typeof lastReportedCurrentTime !== 'undefined') {
+    lastReportedCurrentTime = 0;
+    lastReportedCurrentTimeAt = Date.now();
+  }
+  if (!_especialState) {
+    const st = channelState[currentChannel];
+    if (st) {
+      st.startOffset = 0;
+      st.startWallTime = Date.now();
+    }
+    if (typeof scheduleNextCommercial === 'function') scheduleNextCommercial(true);
+  }
+  showEspecialOsd('◄◄ REW 00:00');
+}
+
+function vcrFastForward() {
+  if (!powered) return;
+  if (!_especialState && typeof scheduleNextCommercial === 'function') {
+    scheduleNextCommercial(true);
+  }
+  showEspecialOsd('►► NEXT');
+  goToNextVideoInChannel(true, { skipBetweenBreak: true });
 }
 
 function tryTriggerCommercialBreak() {
@@ -14900,17 +15039,6 @@ function loadCurrentChannel() {
   const ch = CHANNELS[currentChannel];
   const playerEl = document.getElementById('player');
 
-  const anyGameOn = (typeof pongActive !== 'undefined' && pongActive) ||
-    (typeof snakeActive !== 'undefined' && snakeActive) ||
-    (typeof enduroActive !== 'undefined' && enduroActive);
-  if (!anyGameOn) {
-    ['pongOverlay', 'snakeOverlay', 'enduroOverlay'].forEach(id => {
-      const el = document.getElementById(id);
-      if (el) el.classList.remove('visible');
-    });
-    if (typeof updatePauseOverlay === 'function') updatePauseOverlay();
-  }
-
   if (currentMode === 'AOVIVO' && !ch.hidden) {
     aoVivoChannelsVisited.add(ch.name);
     if (aoVivoChannelsVisited.size >= 7) {
@@ -15027,6 +15155,12 @@ function loadCurrentChannel() {
   } else if (commercialOverride) {
     id = _commercialBreak.video.id;
     playFromTime = 0;
+    state.isCorujaoVideo = false;
+  } else if (typeof _especialState !== 'undefined' && _especialState && _especialState.videos && _especialState.videos.length) {
+    const espVid = _especialState.videos[_especialState.index] || _especialState.videos[0];
+    id = espVid.id;
+    playFromTime = _especialState.keepOffset ? Math.max(0, currentVideoTimeOf(currentChannel)) : 0;
+    _especialState.keepOffset = false;
     state.isCorujaoVideo = false;
   } else {
     id = chosenVideo.id;
@@ -15272,8 +15406,16 @@ function ytDiag(txt) {
   } catch (e) {}
 }
 
-function goToNextVideoInChannel(activePlaybackEnd = false) {
+function goToNextVideoInChannel(activePlaybackEnd = false, opts = {}) {
   if (!powered) return;
+  if (typeof _especialState !== 'undefined' && _especialState && _especialState.videos && _especialState.videos.length) {
+    if (_commercialBreak) finishCommercialBreak(false);
+    _especialState.index = (_especialState.index + 1) % _especialState.videos.length;
+    _especialState.keepOffset = false;
+    loadCurrentChannel();
+    if (typeof showChannelOsd === 'function') showChannelOsd(2500);
+    return;
+  }
   if (_commercialBreak && _commercialBreak.chIdx === currentChannel) {
     if (advanceCommercialBreakQueue()) {
       loadCurrentChannel();
@@ -15286,7 +15428,7 @@ function goToNextVideoInChannel(activePlaybackEnd = false) {
       return;
     }
     // Se era intervalo entre programas, segue abaixo para carregar o próximo programa!
-  } else if (activePlaybackEnd && !onC90() && (typeof currentMode === 'undefined' || currentMode !== 'MUSICA')) {
+  } else if (activePlaybackEnd && !(opts && opts.skipBetweenBreak) && !onC90() && (typeof currentMode === 'undefined' || currentMode !== 'MUSICA')) {
     const ep = TV90_APP_CONFIG && TV90_APP_CONFIG.comerciais && TV90_APP_CONFIG.comerciais.entreProgramas;
     if (ep && ep.ativo && Math.random() * 100 < (Number(ep.chancePercent) || 0)) {
       const { queue, maxBlockSec } = buildBreakQueue(currentChannel, 'entre_programas');
@@ -16238,6 +16380,9 @@ function showChannelOsd(durationMs = 2000) {
     let progTitle = '';
     if (_commercialBreak && _commercialBreak.chIdx === currentChannel && _commercialBreak.video) {
       progTitle = _commercialBreak.video.title || 'Intervalo Comercial';
+    } else if (typeof _especialState !== 'undefined' && _especialState && _especialState.videos && _especialState.videos.length) {
+      const ev = _especialState.videos[_especialState.index];
+      if (ev && ev.title) progTitle = ev.title;
     } else {
       const st = channelState[currentChannel];
       const v = ch.videos && st ? ch.videos[st.videoIndex] : null;
@@ -16594,27 +16739,6 @@ function togglePower() {
   if (plantaoBlockControls) return;
   ensureAudio();
   playClick();
-  if (snakeActive) {
-    snakeStop(() => togglePower(), {
-      silent: true
-    });
-    return;
-  }
-  if (enduroActive) {
-    enduroStop(() => togglePower(), {
-      silent: true
-    });
-    return;
-  }
-  if (pongActive) {
-    pongStop(() => togglePower(), {
-      silent: true
-    });
-    return;
-  }
-  if (unlockModalEl && unlockModalEl.classList.contains('show')) {
-    unlockModalEl.classList.remove('show');
-  }
   powered ? powerOff() : powerOn();
 }
 
@@ -16645,26 +16769,11 @@ function changeChannel(direction, toIdx) {
     localStorage.setItem('canal90_channel_hint_seen', '1');
   } catch (e) {}
 
-  if (snakeActive) {
-    snakeStop(() => changeChannel(direction, toIdx), {
-      silent: true
-    });
-    return;
-  }
-  if (enduroActive) {
-    enduroStop(() => changeChannel(direction, toIdx), {
-      silent: true
-    });
-    return;
-  }
-  if (pongActive) {
-    pongStop(() => changeChannel(direction, toIdx), {
-      silent: true
-    });
-    return;
-  }
   ensureAudio();
   playClick();
+  if (typeof _especialState !== 'undefined' && _especialState) {
+    stopEspecial(false);
+  }
   isTransitioning = true;
   if (typeof trackChannelChange === 'function') trackChannelChange();
 
@@ -17370,7 +17479,10 @@ function umModel(scr) {
   switch (scr) {
     case 'root': {
       const t = [T('modos', 'modes', 'Modos', 'Escolha o modo de funcionamento da sua TV')];
-      if (!cast) t.push(T('jogos', 'games', 'Jogos', 'Que tal uma jogatina?'));
+      t.push(T('especial', 'film', 'Sessão Especial', _especialState ? ('Ativo: ' + _especialState.label) : 'Travar programa, gênero ou maratona', {
+        on: !!_especialState,
+        tag: _especialState ? 'ATIVO' : ''
+      }));
       t.push(T('funcoes', 'funcs', 'Funções', 'Tela cheia, Relógio, Timer, Info...'));
       if (!chromecast) t.push(T('config', 'picture', 'Imagem', 'Contraste, Brilho, Cor, Nitidez...'));
       t.push(T('geral', 'gear', 'Config', 'Configurações gerais'));
@@ -17438,20 +17550,59 @@ function umModel(scr) {
         back: back()
       };
     }
-    case 'jogos': {
-      const ok = typeof isEnduroUnlocked === 'function' && isEnduroUnlocked();
+    case 'especial': {
+      const curShow = getCurrentShowName();
+      const items = [
+        T('esp-lock-show', 'lock', 'Travar neste programa', curShow || 'Sem programa identificado', {
+          dis: !curShow,
+          sv: !curShow
+        }),
+        T('esp-tipos', 'tag', 'Filtrar tipo neste canal', 'Escolher gênero do canal atual'),
+        T('esp-maratona', 'film', 'Escolher programa', 'Maratona de qualquer programa da TV')
+      ];
+      if (_especialState) {
+        items.push(T('esp-exit', 'exit', 'Sair da Sessão Especial', 'Voltar para a TV ao vivo'));
+      }
       return {
-        title: 'JOGOS',
-        cols: 3,
-        items: [
-          T('game-pong', 'ping', 'Ping', 'O clássico das raquetes'),
-          T('game-snake', 'snake', 'Cobrinha', 'Coma e cresça'),
-          T('game-enduro', ok ? 'car' : 'lock', 'Caranga', ok ? 'Corrida na estrada' : 'Mande bem no Ping pra desbloquear', {
-            dis: !ok,
-            sv: !ok
-          })
-        ],
+        title: 'SESSÃO ESPECIAL',
+        cols: 2,
+        items,
         back: back()
+      };
+    }
+    case 'esp-tipos': {
+      const tipos = getEspecialTipoLabels(currentChannel);
+      const items = tipos.length
+        ? tipos.map(it => T('esp-tipo:' + it.tipo, 'tag', it.label, '', {
+            rk: 'txt',
+            right: it.count + (it.count === 1 ? ' vídeo' : ' vídeos')
+          }))
+        : [T('cfg-none', 'tag', 'Nenhum tipo cadastrado', 'Este canal ainda não tem tipos definidos', { dis: true })];
+      return {
+        title: 'FILTRAR TIPO',
+        cols: 1,
+        items,
+        back: back('especial', 'VOLTAR')
+      };
+    }
+    case 'esp-maratona': {
+      const progs = getAllEspecialPrograms(_especialAllChannels);
+      const toggleItem = T('esp-toggle-all', 'antenna', 'Mostrar todos os canais', _especialAllChannels ? 'Mostrando programas de toda a TV' : 'Mostrando apenas deste canal', {
+        rk: 'tog',
+        on: _especialAllChannels,
+        right: st(_especialAllChannels)
+      });
+      const progItems = progs.length
+        ? progs.map((p, idx) => T('esp-prog:' + idx, 'film', p.name, '', {
+            rk: 'txt',
+            right: p.count + (p.count === 1 ? ' vídeo' : ' vídeos')
+          }))
+        : [T('cfg-none', 'film', 'Nenhum programa encontrado', 'Cadastre o nome dos programas no /lista/', { dis: true })];
+      return {
+        title: 'ESCOLHER PROGRAMA',
+        cols: 1,
+        items: [toggleItem, ...progItems],
+        back: back('especial', 'VOLTAR')
       };
     }
     case 'config':
@@ -17914,18 +18065,18 @@ function handleMenuAction(action) {
         toggleCrtFilter();
         again();
         return;
-      case 'game-pong':
+      case 'esp-lock-show':
+        if (!getCurrentShowName()) return;
         closeMenu();
-        pongTogglePong();
+        startEspecialShow();
         return;
-      case 'game-snake':
+      case 'esp-exit':
         closeMenu();
-        snakeToggle();
+        stopEspecial(false, true);
         return;
-      case 'game-enduro':
-        if (!(typeof isEnduroUnlocked === 'function' && isEnduroUnlocked())) return;
-        closeMenu();
-        enduroToggle();
+      case 'esp-toggle-all':
+        _especialAllChannels = !_especialAllChannels;
+        again();
         return;
       case 'cfg-crop':
         if (salaCtx) salaCtx.cropToggle();
@@ -18034,6 +18185,16 @@ function handleMenuAction(action) {
         return;
     }
   }
+  if (typeof action === 'string' && action.startsWith('esp-tipo:')) {
+    closeMenu();
+    startEspecialTipo(action.slice(9));
+    return;
+  }
+  if (typeof action === 'string' && action.startsWith('esp-prog:')) {
+    closeMenu();
+    startEspecialMaratona(Number(action.slice(9)));
+    return;
+  }
   switch (action) {
     case 'cfg-realistic-broadcast':
       moreRealisticBroadcastSet(!more_realistic_broadcast);
@@ -18063,8 +18224,16 @@ function handleMenuAction(action) {
       menuScreen = 'config';
       renderMenu();
       break;
-    case 'jogos':
-      menuScreen = 'jogos';
+    case 'especial':
+      menuScreen = 'especial';
+      renderMenu();
+      break;
+    case 'esp-tipos':
+      menuScreen = 'esp-tipos';
+      renderMenu();
+      break;
+    case 'esp-maratona':
+      menuScreen = 'esp-maratona';
       renderMenu();
       break;
     case 'geral':
@@ -18460,65 +18629,6 @@ function enterFullscreenForGameIfMobile() {
   } catch (e) {}
 }
 
-var _gameCount = false;
-
-function gameFsCountdown() {
-  let el = document.getElementById('gameCountdown');
-  if (!el) {
-    el = document.createElement('div');
-    el.id = 'gameCountdown';
-    document.body.appendChild(el);
-  }
-  const hold = () => {
-    if (pongActive) pongPaused = true;
-    else if (snakeActive) snakePaused = true;
-    else if (enduroActive) enduroPaused = true;
-  };
-  let n = 3;
-  el.textContent = n;
-  el.classList.add('show');
-  _gameCount = true;
-  hold();
-  const iv = setInterval(() => {
-    const anyGame = pongActive || snakeActive || enduroActive;
-    if (!anyGame) {
-      clearInterval(iv);
-      el.classList.remove('show');
-      _gameCount = false;
-      return;
-    }
-    n--;
-    if (n > 0) {
-      el.textContent = n;
-      hold();
-      try {
-        pongBeep(440, 0.08, 'square', 0.12);
-      } catch (e) {}
-      return;
-    }
-    clearInterval(iv);
-    _gameCount = false;
-    el.textContent = 'JÁ!';
-    try {
-      pongBeep(880, 0.15, 'square', 0.14);
-    } catch (e) {}
-    setTimeout(() => el.classList.remove('show'), 450);
-    if (pongActive) pongPaused = false;
-    if (snakeActive) {
-      snakePaused = false;
-      if (typeof snakeState !== 'undefined') snakeState.lastStep = performance.now();
-    }
-    if (enduroActive) {
-      enduroPaused = false;
-      enduroLastFrame = performance.now();
-    }
-    updatePauseOverlay();
-  }, 1000);
-  try {
-    pongBeep(440, 0.08, 'square', 0.12);
-  } catch (e) {}
-}
-
 function syncFullscreenClass() {
   const isFs = !!(document.fullscreenElement || document.webkitFullscreenElement || document.msFullscreenElement);
   document.body.classList.toggle('fs-mode', isFs);
@@ -18630,14 +18740,7 @@ document.addEventListener('msfullscreenchange', syncFullscreenClass);
 
 document.addEventListener('keydown', (e) => {
   if (e.repeat) return;
-  if (document.querySelector('.info-modal-backdrop.show, .unlock-modal.show') && e.key !== 'Escape') return;
-  const isPower = (e.key === 'Enter');
-  const isPauseKey = (e.key === ' ' || e.key === 'Spacebar');
-  const isGameKey = ['p', 'P', 'x', 'X', 'j', 'J'].includes(e.key);
-  const isFsKey = (e.key === 't' || e.key === 'T' || e.key === 'f' || e.key === 'F');
-  if (pongActive && !isPower && !isPauseKey && !isGameKey && !isFsKey) return;
-  if (snakeActive && !isPower && !isPauseKey && !isGameKey && !isFsKey) return;
-  if (enduroActive && !isPower && !isPauseKey && !isGameKey && !isFsKey) return;
+  if (document.querySelector('.info-modal-backdrop.show') && e.key !== 'Escape') return;
   if (e.key >= '0' && e.key <= '9') {
     e.preventDefault();
     pressDigit(e.key);
@@ -18647,8 +18750,7 @@ document.addEventListener('keydown', (e) => {
     case ' ':
     case 'Spacebar':
       e.preventDefault();
-      if (pongActive || snakeActive || enduroActive) toggleGamePause();
-      else togglePower();
+      togglePower();
       break;
     case 'Enter':
       e.preventDefault();
@@ -18760,27 +18862,20 @@ document.addEventListener('keydown', (e) => {
       e.preventDefault();
       if (powered) setMode('MUSICA');
       break;
-    case 'p':
-    case 'P':
+    case '[':
       e.preventDefault();
-      pongTogglePong();
+      if (powered) vcrRewind();
       break;
-    case 'j':
-    case 'J':
+    case ']':
       e.preventDefault();
-      snakeToggle();
-      break;
-    case 'x':
-    case 'X':
-      e.preventDefault();
-      enduroToggle();
+      if (powered) vcrFastForward();
       break;
   }
 });
 
 let lastWheelTime = 0;
 document.addEventListener('wheel', (e) => {
-  if (!powered || pongActive || snakeActive || enduroActive) return;
+  if (!powered) return;
   if (document.querySelector('.info-modal-backdrop.show')) return;
   if (e.target.closest('.menu-overlay')) return;
   const now = Date.now();
@@ -18969,1030 +19064,6 @@ function reloadCurrentChannelWithStatic() {
   }, MAX_WAIT_MS);
 }
 
-const pongOverlay = document.getElementById('pongOverlay');
-const pongCanvas = document.getElementById('pongCanvas');
-const pongCtx = pongCanvas.getContext('2d');
-let pongActive = false;
-let pongRaf = null;
-let pongLastFrame = 0;
-const pongState = {
-  W: 640,
-  H: 480,
-  paddleW: 14,
-  paddleH: 80,
-  playerY: 200,
-  cpuY: 200,
-  playerVy: 0,
-  ballX: 320,
-  ballY: 240,
-  ballVx: 0,
-  ballVy: 0,
-  ballSize: 12,
-  scorePlayer: 0,
-  scoreCpu: 0,
-  speed: 5,
-  upPressed: false,
-  downPressed: false
-};
-
-let pongPaused = false;
-let snakePaused = false;
-let enduroPaused = false;
-
-function updatePauseOverlay() {
-  const overlay = document.getElementById('gamePauseOverlay');
-  if (!overlay) return;
-  const isPaused = (pongActive && pongPaused) ||
-    (snakeActive && snakePaused) ||
-    (enduroActive && enduroPaused);
-  overlay.classList.toggle('show', isPaused);
-}
-
-function toggleGamePause() {
-  if (pongActive) {
-    pongPaused = !pongPaused;
-  } else if (snakeActive) {
-    snakePaused = !snakePaused;
-    if (!snakePaused) snakeState.lastStep = performance.now();
-  } else if (enduroActive) {
-    enduroPaused = !enduroPaused;
-    if (!enduroPaused) enduroLastFrame = performance.now();
-  } else {
-    return;
-  }
-  updatePauseOverlay();
-}
-
-(function() {
-  const pauseBtn = document.getElementById('gameBtnPause');
-  const exitBtn = document.getElementById('gameBtnExit');
-  if (!pauseBtn || !exitBtn) return;
-  const stopAll = (e) => {
-    e.stopPropagation();
-  };
-  [pauseBtn, exitBtn].forEach(b => {
-    ['touchstart', 'mousedown', 'pointerdown'].forEach(ev => b.addEventListener(ev, stopAll, {
-      passive: true
-    }));
-  });
-  pauseBtn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    if (typeof playClick === 'function') {
-      try {
-        playClick();
-      } catch (_) {}
-    }
-    toggleGamePause();
-  });
-  exitBtn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    if (typeof playClick === 'function') {
-      try {
-        playClick();
-      } catch (_) {}
-    }
-    if (pongActive) pongStop();
-    else if (snakeActive) snakeStop();
-    else if (enduroActive) enduroStop();
-  });
-  setInterval(() => {
-    const paused = (pongActive && pongPaused) || (snakeActive && snakePaused) || (enduroActive && enduroPaused);
-    if (pauseBtn.classList.contains('paused') === paused) return;
-    pauseBtn.classList.toggle('paused', paused);
-    pauseBtn.innerHTML = paused ? '<span class="gsb-ico">▶</span><span class="gsb-txt">JOGAR</span>' :
-      '<span class="gsb-ico">❚❚</span><span class="gsb-txt">PAUSE</span>';
-  }, 150);
-})();
-
-(function() {
-  const btn = document.getElementById('gamePauseKey');
-  if (!btn) return;
-  btn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    toggleGamePause();
-  });
-})();
-
-function pongResetBall(dir) {
-  pongState.ballX = pongState.W / 2;
-  pongState.ballY = pongState.H / 2;
-  const angle = (Math.random() * 0.6 - 0.3);
-  const speed = 5.5;
-  pongState.ballVx = Math.cos(angle) * speed * (dir || (Math.random() < 0.5 ? -1 : 1));
-  pongState.ballVy = Math.sin(angle) * speed;
-}
-
-function pongBeep(freq, duration, type = 'square', vol = 0.18) {
-  if (window.TV90Native && TV90Native.tone) {
-    try {
-      TV90Native.tone(freq, Math.round(duration * 1000), String(type), vol);
-      return;
-    } catch (e) {}
-  }
-  ensureAudio();
-  if (!audioCtx) return;
-  const osc = audioCtx.createOscillator();
-  const gain = audioCtx.createGain();
-  osc.type = type;
-  osc.frequency.value = freq;
-  osc.connect(gain);
-  gain.connect(audioCtx.destination);
-  const t = audioCtx.currentTime;
-  gain.gain.setValueAtTime(0, t);
-  gain.gain.linearRampToValueAtTime(vol, t + 0.002);
-  gain.gain.setValueAtTime(vol, t + duration * 0.7);
-  gain.gain.exponentialRampToValueAtTime(0.001, t + duration);
-  osc.start(t);
-  osc.stop(t + duration + 0.02);
-}
-
-function pongStart() {
-  if (pongActive) return;
-  if (!powered) return;
-  pongActive = true;
-  ensureAudio();
-  enterFullscreenForGameIfMobile();
-  sendYTCommand('pauseVideo');
-  sendYTCommand('mute');
-  showStatic(true);
-  startStaticSound();
-  setTimeout(() => {
-    showStatic(false);
-    stopStaticSound();
-    if (snakeOverlay) snakeOverlay.classList.remove('visible');
-    if (enduroOverlay) enduroOverlay.classList.remove('visible');
-    pongState.scorePlayer = 0;
-    pongState.scoreCpu = 0;
-    pongState.playerY = pongState.H / 2 - pongState.paddleH / 2;
-    pongState.cpuY = pongState.H / 2 - pongState.paddleH / 2;
-    pongResetBall();
-    pongOverlay.classList.add('visible');
-    pongBeep(220, 0.08);
-    setTimeout(() => pongBeep(440, 0.12), 100);
-    pongLastFrame = performance.now();
-    pongAcc = 0;
-    pongLoop();
-  }, 350);
-}
-
-function pongStop(onAfter, opts) {
-  opts = opts || {};
-  if (!pongActive) {
-    if (onAfter) onAfter();
-    return;
-  }
-  pongActive = false;
-  pongPaused = false;
-  if (pongRaf) {
-    cancelAnimationFrame(pongRaf);
-    pongRaf = null;
-  }
-  pongState.upPressed = false;
-  pongState.downPressed = false;
-  if (opts.silent) {
-    updatePauseOverlay();
-    if (onAfter) onAfter();
-    return;
-  }
-  pongOverlay.classList.remove('visible');
-  updatePauseOverlay();
-  showStatic(true);
-  startStaticSound();
-  setTimeout(() => {
-    showStatic(false);
-    stopStaticSound();
-    sendYTCommand('unMute');
-    sendYTCommand('playVideo');
-    applyVolumeToPlayer();
-    if (onAfter) onAfter();
-  }, 350);
-}
-
-function pongTogglePong() {
-  if (pongActive) {
-    pongStop();
-    return;
-  }
-  if (!powered) return;
-  if (snakeActive) {
-    snakeStop(() => pongStart(), {
-      silent: true
-    });
-    return;
-  }
-  if (enduroActive) {
-    enduroStop(() => pongStart(), {
-      silent: true
-    });
-    return;
-  }
-  pongStart();
-}
-
-function pongUpdate(dt) {
-  const s = pongState;
-  const paddleSpeed = 6;
-  if (s.upPressed) s.playerY -= paddleSpeed;
-  if (s.downPressed) s.playerY += paddleSpeed;
-  s.playerY = Math.max(0, Math.min(s.H - s.paddleH, s.playerY));
-
-  const cpuCenter = s.cpuY + s.paddleH / 2;
-  const diff = s.ballY - cpuCenter;
-  const cpuSpeed = 4.2;
-  if (Math.abs(diff) > 6) {
-    s.cpuY += Math.sign(diff) * cpuSpeed;
-  }
-  s.cpuY = Math.max(0, Math.min(s.H - s.paddleH, s.cpuY));
-
-  s.ballX += s.ballVx;
-  s.ballY += s.ballVy;
-  if (s.ballY <= 0) {
-    s.ballY = 0;
-    s.ballVy = -s.ballVy;
-    pongBeep(330, 0.04, 'square', 0.12);
-  }
-  if (s.ballY + s.ballSize >= s.H) {
-    s.ballY = s.H - s.ballSize;
-    s.ballVy = -s.ballVy;
-    pongBeep(330, 0.04, 'square', 0.12);
-  }
-
-  if (s.ballX <= s.paddleW &&
-    s.ballY + s.ballSize >= s.playerY &&
-    s.ballY <= s.playerY + s.paddleH &&
-    s.ballVx < 0) {
-    s.ballX = s.paddleW;
-    s.ballVx = -s.ballVx * 1.05;
-    const offset = (s.ballY + s.ballSize / 2) - (s.playerY + s.paddleH / 2);
-    s.ballVy = offset * 0.15;
-    pongBeep(220, 0.05, 'square', 0.16);
-  }
-  if (s.ballX + s.ballSize >= s.W - s.paddleW &&
-    s.ballY + s.ballSize >= s.cpuY &&
-    s.ballY <= s.cpuY + s.paddleH &&
-    s.ballVx > 0) {
-    s.ballX = s.W - s.paddleW - s.ballSize;
-    s.ballVx = -s.ballVx * 1.05;
-    const offset = (s.ballY + s.ballSize / 2) - (s.cpuY + s.paddleH / 2);
-    s.ballVy = offset * 0.15;
-    pongBeep(440, 0.05, 'square', 0.16);
-  }
-
-  const maxVx = 12;
-  if (Math.abs(s.ballVx) > maxVx) s.ballVx = Math.sign(s.ballVx) * maxVx;
-
-  if (s.ballX + s.ballSize < 0) {
-    s.scoreCpu++;
-    pongBeep(110, 0.35, 'square', 0.20);
-    pongResetBall(1);
-  } else if (s.ballX > s.W) {
-    s.scorePlayer++;
-    pongBeep(110, 0.35, 'square', 0.20);
-    pongResetBall(-1);
-    if (s.scorePlayer >= ENDURO_UNLOCK_THRESHOLD && !isEnduroUnlocked()) {
-      unlockEnduro();
-    }
-  }
-}
-
-function pongDraw() {
-  const s = pongState;
-  const ctx = pongCtx;
-  ctx.fillStyle = '#000';
-  ctx.fillRect(0, 0, s.W, s.H);
-
-  ctx.fillStyle = '#fff';
-  for (let y = 0; y < s.H; y += 18) {
-    ctx.fillRect(s.W / 2 - 2, y, 4, 10);
-  }
-
-  ctx.fillRect(0, s.playerY, s.paddleW, s.paddleH);
-  ctx.fillRect(s.W - s.paddleW, s.cpuY, s.paddleW, s.paddleH);
-
-  ctx.fillRect(s.ballX, s.ballY, s.ballSize, s.ballSize);
-
-  ctx.font = 'bold 64px monospace';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'top';
-  ctx.fillText(String(s.scorePlayer), s.W * 0.25, 30);
-  ctx.fillText(String(s.scoreCpu), s.W * 0.75, 30);
-}
-
-const PONG_IS_TOUCH = window.matchMedia && window.matchMedia('(hover: none) and (pointer: coarse)').matches;
-const PONG_MOBILE_STEP = 1000 / 50;
-let pongAcc = 0;
-
-function pongLoop(now) {
-  if (!pongActive) return;
-  if (!PONG_IS_TOUCH) {
-    if (!pongPaused) {
-      pongUpdate();
-      pongDraw();
-    } else if (_gameCount) pongDraw();
-  } else {
-    now = now || performance.now();
-    let dt = now - (pongLastFrame || now);
-    pongLastFrame = now;
-    if (dt > 100) dt = 100;
-    if (pongPaused) {
-      pongAcc = 0;
-      if (_gameCount) pongDraw();
-    } else {
-      pongAcc += dt;
-      while (pongAcc >= PONG_MOBILE_STEP) {
-        pongUpdate();
-        pongAcc -= PONG_MOBILE_STEP;
-      }
-      pongDraw();
-    }
-  }
-  pongRaf = requestAnimationFrame(pongLoop);
-}
-
-window.addEventListener('keydown', (e) => {
-  if (!pongActive) return;
-  if (e.key === 'ArrowUp') {
-    pongState.upPressed = true;
-    e.preventDefault();
-    e.stopPropagation();
-  }
-  if (e.key === 'ArrowDown') {
-    pongState.downPressed = true;
-    e.preventDefault();
-    e.stopPropagation();
-  }
-  if (e.key === 'Escape') {
-    pongStop();
-    e.preventDefault();
-    e.stopPropagation();
-  }
-}, true);
-window.addEventListener('keyup', (e) => {
-  if (!pongActive) return;
-  if (e.key === 'ArrowUp') {
-    pongState.upPressed = false;
-    e.preventDefault();
-    e.stopPropagation();
-  }
-  if (e.key === 'ArrowDown') {
-    pongState.downPressed = false;
-    e.preventDefault();
-    e.stopPropagation();
-  }
-}, true);
-
-const snakeOverlay = document.getElementById('snakeOverlay');
-const snakeCanvas = document.getElementById('snakeCanvas');
-const snakeCtx = snakeCanvas.getContext('2d');
-let snakeActive = false;
-let snakeRaf = null;
-let snakeLastFrame = 0;
-const snakeState = {
-  W: 640,
-  H: 480,
-  cell: 20,
-  cols: 32,
-  rows: 24,
-  body: [],
-  dir: {
-    x: 1,
-    y: 0
-  },
-  nextDir: {
-    x: 1,
-    y: 0
-  },
-  food: {
-    x: 10,
-    y: 10
-  },
-  score: 0,
-  best: 0,
-  alive: true,
-  stepInterval: 110,
-  lastStep: 0,
-  gameOverAt: 0
-};
-
-function snakeBeep(freq, duration, type = 'square', vol = 0.18) {
-  pongBeep(freq, duration, type, vol);
-}
-
-function snakeRandFood() {
-  const s = snakeState;
-  for (let attempts = 0; attempts < 100; attempts++) {
-    const x = Math.floor(Math.random() * s.cols);
-    const y = Math.floor(Math.random() * s.rows);
-    if (!s.body.some(seg => seg.x === x && seg.y === y)) {
-      s.food = {
-        x,
-        y
-      };
-      return;
-    }
-  }
-}
-
-function snakeReset() {
-  const s = snakeState;
-  s.body = [{
-    x: 8,
-    y: 12
-  }, {
-    x: 7,
-    y: 12
-  }, {
-    x: 6,
-    y: 12
-  }];
-  s.dir = {
-    x: 1,
-    y: 0
-  };
-  s.nextDir = {
-    x: 1,
-    y: 0
-  };
-  s.score = 0;
-  s.alive = true;
-  s.lastStep = 0;
-  s.gameOverAt = 0;
-  s.stepInterval = 110;
-  snakeRandFood();
-}
-
-function snakeStart() {
-  if (snakeActive) return;
-  if (!powered) return;
-  snakeActive = true;
-  ensureAudio();
-  enterFullscreenForGameIfMobile();
-  sendYTCommand('pauseVideo');
-  sendYTCommand('mute');
-  showStatic(true);
-  startStaticSound();
-  setTimeout(() => {
-    showStatic(false);
-    stopStaticSound();
-    if (pongOverlay) pongOverlay.classList.remove('visible');
-    if (enduroOverlay) enduroOverlay.classList.remove('visible');
-    snakeReset();
-    snakeOverlay.classList.add('visible');
-    snakeBeep(220, 0.08);
-    setTimeout(() => snakeBeep(440, 0.12), 100);
-    snakeLastFrame = performance.now();
-    snakeLoop(snakeLastFrame);
-  }, 350);
-}
-
-function snakeStop(onAfter, opts) {
-  opts = opts || {};
-  if (!snakeActive) {
-    if (onAfter) onAfter();
-    return;
-  }
-  snakeActive = false;
-  snakePaused = false;
-  if (snakeRaf) {
-    cancelAnimationFrame(snakeRaf);
-    snakeRaf = null;
-  }
-  if (opts.silent) {
-    updatePauseOverlay();
-    if (onAfter) onAfter();
-    return;
-  }
-  snakeOverlay.classList.remove('visible');
-  updatePauseOverlay();
-  showStatic(true);
-  startStaticSound();
-  setTimeout(() => {
-    showStatic(false);
-    stopStaticSound();
-    sendYTCommand('unMute');
-    sendYTCommand('playVideo');
-    applyVolumeToPlayer();
-    if (onAfter) onAfter();
-  }, 350);
-}
-
-function snakeToggle() {
-  if (snakeActive) {
-    snakeStop();
-    return;
-  }
-  if (!powered) return;
-  if (pongActive) {
-    pongStop(() => snakeStart(), {
-      silent: true
-    });
-    return;
-  }
-  if (enduroActive) {
-    enduroStop(() => snakeStart(), {
-      silent: true
-    });
-    return;
-  }
-  snakeStart();
-}
-
-function snakeUpdate(now) {
-  const s = snakeState;
-  if (!s.alive) {
-    if (s.gameOverAt === 0) s.gameOverAt = now;
-    if (now - s.gameOverAt > 1500) {
-      s.best = Math.max(s.best, s.score);
-      snakeReset();
-    }
-    return;
-  }
-  if (now - s.lastStep < s.stepInterval) return;
-  s.lastStep = now;
-  if (s.nextDir.x !== -s.dir.x || s.nextDir.y !== -s.dir.y) s.dir = s.nextDir;
-
-  const head = s.body[0];
-  const newHead = {
-    x: head.x + s.dir.x,
-    y: head.y + s.dir.y
-  };
-
-  if (newHead.x < 0 || newHead.x >= s.cols || newHead.y < 0 || newHead.y >= s.rows) {
-    s.alive = false;
-    snakeBeep(80, 0.5, 'sawtooth', 0.25);
-    return;
-  }
-  if (s.body.some(seg => seg.x === newHead.x && seg.y === newHead.y)) {
-    s.alive = false;
-    snakeBeep(80, 0.5, 'sawtooth', 0.25);
-    return;
-  }
-  s.body.unshift(newHead);
-  if (newHead.x === s.food.x && newHead.y === s.food.y) {
-    s.score++;
-    snakeBeep(660, 0.08, 'square', 0.18);
-    snakeRandFood();
-    if (s.stepInterval > 60) s.stepInterval -= 2;
-    if (typeof trackSnakeScore === 'function') trackSnakeScore(s.score);
-  } else {
-    s.body.pop();
-  }
-}
-
-function snakeDraw() {
-  const s = snakeState;
-  const ctx = snakeCtx;
-  ctx.fillStyle = '#000';
-  ctx.fillRect(0, 0, s.W, s.H);
-
-  ctx.strokeStyle = 'rgba(255,255,255,0.05)';
-  ctx.lineWidth = 1;
-  for (let i = 0; i <= s.cols; i++) {
-    ctx.beginPath();
-    ctx.moveTo(i * s.cell, 0);
-    ctx.lineTo(i * s.cell, s.H);
-    ctx.stroke();
-  }
-  for (let j = 0; j <= s.rows; j++) {
-    ctx.beginPath();
-    ctx.moveTo(0, j * s.cell);
-    ctx.lineTo(s.W, j * s.cell);
-    ctx.stroke();
-  }
-
-  const pulse = 0.7 + 0.3 * Math.sin(performance.now() * 0.008);
-  ctx.fillStyle = 'rgba(102, 204, 255,' + pulse + ')';
-  ctx.fillRect(s.food.x * s.cell + 2, s.food.y * s.cell + 2, s.cell - 4, s.cell - 4);
-
-  ctx.fillStyle = '#fff';
-  s.body.forEach(seg => {
-    ctx.fillRect(seg.x * s.cell + 1, seg.y * s.cell + 1, s.cell - 2, s.cell - 2);
-  });
-
-  ctx.font = 'bold 32px monospace';
-  ctx.textBaseline = 'top';
-  ctx.fillStyle = '#fff';
-  ctx.textAlign = 'left';
-  ctx.fillText('PONTOS: ' + s.score, 16, 16);
-  if (s.best > 0) {
-    ctx.textAlign = 'right';
-    ctx.fillText('RECORDE: ' + s.best, s.W - 16, 16);
-  }
-
-  if (!s.alive) {
-    ctx.fillStyle = 'rgba(0,0,0,0.6)';
-    ctx.fillRect(0, s.H / 2 - 50, s.W, 100);
-    ctx.font = 'bold 56px monospace';
-    ctx.fillStyle = '#fff';
-    ctx.textAlign = 'center';
-    ctx.fillText('GAME OVER', s.W / 2, s.H / 2 - 30);
-  }
-}
-
-function snakeLoop(now) {
-  if (!snakeActive) return;
-  if (!snakePaused) {
-    snakeUpdate(now);
-    snakeDraw();
-  } else if (_gameCount) snakeDraw();
-  snakeRaf = requestAnimationFrame(snakeLoop);
-}
-
-window.addEventListener('keydown', (e) => {
-  if (!snakeActive) return;
-  const s = snakeState;
-  if (e.key === 'ArrowUp') {
-    if (s.dir.y !== 1) s.nextDir = {
-      x: 0,
-      y: -1
-    };
-    e.preventDefault();
-    e.stopPropagation();
-  }
-  if (e.key === 'ArrowDown') {
-    if (s.dir.y !== -1) s.nextDir = {
-      x: 0,
-      y: 1
-    };
-    e.preventDefault();
-    e.stopPropagation();
-  }
-  if (e.key === 'ArrowLeft') {
-    if (s.dir.x !== 1) s.nextDir = {
-      x: -1,
-      y: 0
-    };
-    e.preventDefault();
-    e.stopPropagation();
-  }
-  if (e.key === 'ArrowRight') {
-    if (s.dir.x !== -1) s.nextDir = {
-      x: 1,
-      y: 0
-    };
-    e.preventDefault();
-    e.stopPropagation();
-  }
-  if (e.key === 'Escape') {
-    snakeStop();
-    e.preventDefault();
-    e.stopPropagation();
-  }
-}, true);
-
-
-const enduroOverlay = document.getElementById('enduroOverlay');
-const enduroCanvas = document.getElementById('enduroCanvas');
-const enduroCtx = enduroCanvas.getContext('2d');
-let enduroActive = false;
-let enduroRaf = null;
-let enduroLastFrame = 0;
-let enduroSpawnTimer = 0;
-const enduroState = {
-  W: 640,
-  H: 480,
-  roadTopW: 120,
-  roadBotW: 560,
-  horizonY: 140,
-  playerX: 0,
-  speed: 2,
-  maxSpeed: 9,
-  minSpeed: 1.5,
-  carsPassed: 0,
-  carsNeeded: 30,
-  day: 1,
-  cars: [],
-  items: [],
-  cruiseSpeed: 4,
-  fuel: 100,
-  boostT: 0,
-  skidT: 0,
-  skidDir: 0,
-  gasOutT: 0,
-  itemSpawnTimer: 0,
-  burnT: 0,
-  won: false,
-  winT: 0,
-  sparks: [],
-  roadOffset: 0,
-  alive: true,
-  crashCooldown: 0,
-  beepStripeT: 0,
-  keys: {
-    up: false,
-    down: false,
-    left: false,
-    right: false
-  }
-};
-
-function enduroBeep(f, d, t = 'square', v = 0.15) {
-  pongBeep(f, d, t, v);
-}
-
-function enduroDayNeed(d) {
-  return d >= ENDURO_FINAL_DAY ? 100 : Math.min(80, 30 + 10 * (d - 1));
-}
-
-function enduroReset(dia) {
-  const s = enduroState;
-  const d = Math.max(1, Math.min(ENDURO_FINAL_DAY, dia | 0 || 1));
-  s.playerX = 0;
-  s.speed = 2;
-  s.carsPassed = 0;
-  s.day = d;
-  s.carsNeeded = enduroDayNeed(d);
-  s.cars = [];
-  s.items = [];
-  s.fuel = 100;
-  s.boostT = 0;
-  s.skidT = 0;
-  s.gasOutT = 0;
-  s.itemSpawnTimer = 0;
-  s.burnT = 0;
-  s.fuelLoss = null;
-  s.won = false;
-  s.winT = 0;
-  s.sparks = [];
-  s.dawnT = 0;
-  s.skidStrong = false;
-  s.dayTrack = enduroPickTrack(s.dayTrack);
-  enduroBgmStop(true);
-  if (enduroOverlay) enduroOverlay.classList.remove('enduro-won');
-  document.body.classList.remove('enduro-venceu');
-  const again = document.getElementById('enduroAgain');
-  if (again) again.hidden = true;
-  fundoAvisoFecha();
-  s.alive = true;
-  s.crashCooldown = 0;
-  s.beepStripeT = 0;
-  s.roadOffset = 0;
-  enduroSpawnTimer = 0;
-}
-
-function enduroStart() {
-  if (enduroActive) return;
-  if (!powered) return;
-  enduroActive = true;
-  ensureAudio();
-  enterFullscreenForGameIfMobile();
-  sendYTCommand('pauseVideo');
-  sendYTCommand('mute');
-  showStatic(true);
-  startStaticSound();
-  setTimeout(() => {
-    showStatic(false);
-    stopStaticSound();
-    if (pongOverlay) pongOverlay.classList.remove('visible');
-    if (snakeOverlay) snakeOverlay.classList.remove('visible');
-    enduroReset();
-    enduroBgmPreload();
-    enduroOverlay.classList.add('visible');
-    enduroBeep(220, 0.08);
-    setTimeout(() => enduroBeep(440, 0.12), 100);
-    setTimeout(() => enduroBeep(660, 0.16), 240);
-    enduroLastFrame = performance.now();
-    enduroLoop(enduroLastFrame);
-  }, 350);
-}
-
-function enduroStop(onAfter, opts) {
-  opts = opts || {};
-  if (!enduroActive) {
-    if (onAfter) onAfter();
-    return;
-  }
-  enduroActive = false;
-  enduroPaused = false;
-  if (enduroRaf) {
-    cancelAnimationFrame(enduroRaf);
-    enduroRaf = null;
-  }
-  enduroBgmStop(true);
-  enduroSignClicks = 0;
-  enduroRainSound(false);
-  {
-    const again = document.getElementById('enduroAgain');
-    if (again) again.hidden = true;
-  }
-  fundoAvisoFecha();
-  document.body.classList.remove('enduro-venceu');
-  if (opts.silent) {
-    updatePauseOverlay();
-    if (onAfter) onAfter();
-    return;
-  }
-  enduroOverlay.classList.remove('visible');
-  updatePauseOverlay();
-  showStatic(true);
-  startStaticSound();
-  setTimeout(() => {
-    showStatic(false);
-    stopStaticSound();
-    sendYTCommand('unMute');
-    sendYTCommand('playVideo');
-    applyVolumeToPlayer();
-    if (onAfter) onAfter();
-  }, 350);
-}
-
-function enduroToggle() {
-  if (enduroActive) {
-    enduroStop();
-    return;
-  }
-  if (!isEnduroUnlocked()) return;
-  if (!powered) return;
-  enduroBgmUnlock();
-  if (pongActive) {
-    pongStop(() => enduroStart(), {
-      silent: true
-    });
-    return;
-  }
-  if (snakeActive) {
-    snakeStop(() => enduroStart(), {
-      silent: true
-    });
-    return;
-  }
-  enduroStart();
-}
-
-function enduroPickLane() {
-  const s = enduroState;
-  const near = s.cars.concat(s.items).filter(o => o.z < 0.4);
-  if (near.some(o => o.z < 0.1)) return null;
-  if (near.length === 0) return (Math.random() * 1.8) - 0.9;
-  const ref = near.reduce((a, b) => (a.z < b.z ? a : b));
-  const side = ref.x >= 0 ? -1 : 1;
-  return side * (0.45 + Math.random() * 0.5);
-}
-
-function enduroMaybeSpawn(dt) {
-  const s = enduroState;
-  enduroSpawnTimer += dt;
-  const interval = Math.max(450, 1200 - s.speed * 60);
-  if (enduroSpawnTimer > interval) {
-    const lane = enduroPickLane();
-    if (lane === null) return;
-    enduroSpawnTimer = 0;
-    const colors = ['#ff3030', '#3060ff', '#ff9ecb', '#30ff60', '#ff60ff'];
-    s.cars.push({
-      x: lane,
-      z: 0,
-      color: colors[Math.floor(Math.random() * colors.length)]
-    });
-  }
-}
-
-const ENDURO_FINAL_DAY = 10;
-const ENDURO_BGM_SRC = 'fase10.m4a';
-const ENDURO_TRACKS = ['musica01.m4a', 'musica02.m4a', 'musica03.m4a'];
-const ENDURO_RAIN_DAYS = [3, 6, 9];
-
-function enduroIsRainDay(d) {
-  return ENDURO_RAIN_DAYS.indexOf(d) >= 0;
-}
-
-function enduroPickTrack(prev) {
-  const opts = [0, 1, 2].filter(i => i !== prev);
-  return opts[Math.floor(Math.random() * opts.length)];
-}
-const enduroMusic = new Audio();
-enduroMusic.loop = true;
-enduroMusic.preload = 'auto';
-let enduroBgmUrl = null;
-let enduroBgmSrc = false;
-const enduroBgmRaw = {};
-
-function enduroBgmLoad(url) {
-  url = url || ENDURO_BGM_SRC;
-  if (!enduroBgmRaw[url]) {
-    enduroBgmRaw[url] = fetch(url).then(r => {
-        if (!r.ok) throw new Error(r.status);
-        return r.blob();
-      })
-      .catch(e => {
-        delete enduroBgmRaw[url];
-        console.warn('[TV 90] Música do jogo não carregou: ' + url, e);
-      });
-  }
-}
-
-function enduroBgmPrefetchAll() {
-  ['musica02.m4a', 'musica03.m4a', 'musica01.m4a'].forEach(u => enduroBgmLoad(u));
-}
-
-function enduroBgmPreload() {
-  enduroBgmPrefetchAll();
-}
-window.addEventListener('load', () => {
-  setTimeout(() => {
-    try {
-      if (isEnduroUnlocked()) enduroBgmPrefetchAll();
-    } catch (e) {}
-  }, 4000);
-});
-
-function enduroBgmUnlock() {
-  try {
-    if (!enduroBgmUrl) {
-      enduroBgmUrl = ENDURO_TRACKS[enduroState.dayTrack || 0];
-      enduroMusic.src = enduroBgmUrl;
-    }
-    enduroMusic.volume = 0.3;
-    const pr = enduroMusic.play();
-    enduroBgmSrc = true;
-    if (pr && pr.catch) pr.catch(() => {
-      enduroBgmSrc = false;
-    });
-  } catch (e) {}
-}
-
-function enduroBgmPlay(url) {
-  if (enduroBgmUrl !== url) {
-    enduroBgmUrl = url;
-    enduroMusic.src = url;
-    enduroBgmSrc = false;
-  }
-  if (enduroBgmSrc && !enduroMusic.paused) return;
-  enduroMusic.volume = url === ENDURO_BGM_SRC ? 0.38 : 0.3;
-  enduroBgmSrc = true;
-  const pr = enduroMusic.play();
-  if (pr && pr.catch) pr.catch(() => {
-    enduroBgmSrc = false;
-  });
-}
-
-function enduroBgmStop(rewind) {
-  if (!enduroMusic.paused) enduroMusic.pause();
-  enduroBgmSrc = false;
-  if (rewind) {
-    try {
-      enduroMusic.currentTime = 0;
-    } catch (e) {}
-  }
-}
-let enduroRainSrc = null,
-  enduroRainGain = null;
-
-function enduroRainSound(on) {
-  if (on && !enduroRainSrc) {
-    ensureAudio();
-    if (!audioCtx) return;
-    const len = audioCtx.sampleRate * 2;
-    const nb = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
-    const d = nb.getChannelData(0);
-    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
-    enduroRainSrc = audioCtx.createBufferSource();
-    enduroRainSrc.buffer = nb;
-    enduroRainSrc.loop = true;
-    const f = audioCtx.createBiquadFilter();
-    f.type = 'lowpass';
-    f.frequency.value = 1400;
-    enduroRainGain = audioCtx.createGain();
-    enduroRainGain.gain.value = 0.05;
-    enduroRainSrc.connect(f);
-    f.connect(enduroRainGain);
-    enduroRainGain.connect(audioCtx.destination);
-    enduroRainSrc.start();
-  } else if (!on && enduroRainSrc) {
-    try {
-      enduroRainSrc.stop();
-      enduroRainSrc.disconnect();
-      enduroRainGain.disconnect();
-    } catch (e) {}
-    enduroRainSrc = null;
-    enduroRainGain = null;
-  }
-}
-
-function enduroBgmSync() {
-  const s = enduroState;
-  let url = s.day >= ENDURO_FINAL_DAY ? ENDURO_BGM_SRC : ENDURO_TRACKS[s.dayTrack || 0];
-  const want = enduroActive && !enduroPaused && !s.won;
-  if (want) enduroBgmPlay(url);
-  else enduroBgmStop(false);
-  enduroRainSound(enduroActive && !enduroPaused && !s.won && enduroIsRainDay(s.day));
-}
-
-function enduroWinFanfare() {
-  const notes = [
-    [523, 0, .12],
-    [659, 120, .12],
-    [784, 240, .12],
-    [1047, 360, .25],
-    [784, 640, .10],
-    [880, 760, .10],
-    [988, 880, .10],
-    [1047, 1000, .45],
-    [784, 1550, .12],
-    [1047, 1680, .12],
-    [1319, 1810, .6]
-  ];
-  notes.forEach(([f, t, d]) => setTimeout(() => pongBeep(f, d, 'square', 0.22), t));
-}
 const FUNDO_NOMES = {
   '': 'Padrão',
   azul: 'Azul claro',
@@ -20001,14 +19072,7 @@ const FUNDO_NOMES = {
 };
 
 function fundoOk() {
-  try {
-    if (localStorage.getItem('tv90_fundo_ok') === '1') return true;
-  } catch (e) {}
-  try {
-    return (loadAchProgress().enduroBestDay || 0) > ENDURO_FINAL_DAY;
-  } catch (e) {
-    return false;
-  }
+  return true;
 }
 
 function fundoGet() {
@@ -20032,973 +19096,13 @@ function fundoSet(v) {
   } catch (e) {}
   fundoApply();
 }
+
 var _fundoAponta = false;
 
 function fundoAvisoFecha() {
   const a = document.getElementById('fundoAviso');
   if (a) a.remove();
 }
-
-function fundoAviso() {
-  if (document.getElementById('fundoAviso') || !enduroOverlay) return;
-  const a = document.createElement('div');
-  a.id = 'fundoAviso';
-  a.className = 'fundo-aviso';
-  a.innerHTML = '<b>Nova função desbloqueada!</b><span>Você zerou o Caranga. Agora dá pra mudar a cor de fundo da TV 90.</span>' +
-    '<div class="fa-path"><i>MENU</i><em>➜</em><i>CONFIG</i><em>➜</em><i class="fim">COR DE FUNDO</i></div>' +
-    '<div class="fa-bts"><button type="button" data-fa="ir">MUDAR AGORA</button><button type="button" class="sec" data-fa="depois">DEPOIS</button></div>';
-  ['pointerdown', 'mousedown', 'touchstart'].forEach((ev) => a.addEventListener(ev, (e) => e.stopPropagation()));
-  a.addEventListener('click', (e) => {
-    e.stopPropagation();
-    const b = e.target.closest('[data-fa]');
-    if (!b) return;
-    fundoAvisoFecha();
-    if (b.dataset.fa !== 'ir') return;
-    enduroStop(() => {
-      if (!powered) return;
-      _fundoAponta = true;
-      openMenu();
-      handleMenuAction('geral');
-    });
-  });
-  enduroOverlay.appendChild(a);
-}
-
-function enduroWin() {
-  const s = enduroState;
-  s.won = true;
-  s.winT = 0;
-  s.cars = [];
-  s.items = [];
-  s.boostT = 0;
-  s.skidT = 0;
-  s.burnT = 0;
-  enduroBgmStop(true);
-  enduroWinFanfare();
-  enduroOverlay.classList.add('enduro-won');
-  document.body.classList.add('enduro-venceu');
-  if (typeof trackEnduroDay === 'function') trackEnduroDay(ENDURO_FINAL_DAY + 1);
-  try {
-    if (localStorage.getItem('tv90_fundo_ok') !== '1') {
-      localStorage.setItem('tv90_fundo_ok', '1');
-      s.fundoNovo = true;
-    }
-  } catch (e) {}
-}
-
-function enduroUpdateWin(dt) {
-  const s = enduroState;
-  s.winT += dt;
-  s.speed = Math.max(0, s.speed - 0.006 * dt);
-  s.roadOffset += s.speed * 0.012 * dt;
-  s.playerX += (0 - s.playerX) * Math.min(1, dt / 400);
-  if (s.winT > 600 && Math.random() < dt / 450) {
-    const cx = 80 + Math.random() * 480,
-      cy = 30 + Math.random() * 90;
-    const col = ['#ffd840', '#ff60ff', '#30ff60', '#6cf', '#ff8a1e'][Math.floor(Math.random() * 5)];
-    for (let i = 0; i < 22; i++) {
-      const a = Math.random() * Math.PI * 2,
-        v = 0.04 + Math.random() * 0.08;
-      s.sparks.push({
-        x: cx,
-        y: cy,
-        vx: Math.cos(a) * v,
-        vy: Math.sin(a) * v,
-        life: 900 + Math.random() * 400,
-        col
-      });
-    }
-    pongBeep(180 + Math.random() * 80, 0.12, 'sawtooth', 0.06);
-  }
-  for (let i = s.sparks.length - 1; i >= 0; i--) {
-    const p = s.sparks[i];
-    p.x += p.vx * dt;
-    p.y += p.vy * dt;
-    p.vy += 0.00008 * dt;
-    p.life -= dt;
-    if (p.life <= 0) s.sparks.splice(i, 1);
-  }
-  const again = document.getElementById('enduroAgain');
-  if (again && again.hidden && s.winT >= 10000) again.hidden = false;
-  if (s.fundoNovo && s.winT >= 6000) {
-    s.fundoNovo = false;
-    fundoAviso();
-  }
-}
-
-function enduroDrawPilot(ctx, carCx, groundY, winT) {
-  const t = winT - 1600;
-  if (t < 0) return;
-  const walk = Math.min(1, t / 1100);
-  const x = carCx - 44 - walk * 70;
-  const walking = walk < 1;
-  const step = walking ? Math.sin(t / 70) * 5 : 0;
-  const y = groundY;
-  ctx.save();
-  ctx.fillStyle = '#1d2c7a';
-  ctx.fillRect(x - 9, y - 22 + Math.max(0, step), 7, 22 - Math.max(0, step));
-  ctx.fillRect(x + 2, y - 22 + Math.max(0, -step), 7, 22 - Math.max(0, -step));
-  ctx.fillStyle = '#111';
-  ctx.fillRect(x - 10, y - 4, 9, 4);
-  ctx.fillRect(x + 2, y - 4, 9, 4);
-  ctx.fillStyle = '#e02828';
-  ctx.fillRect(x - 11, y - 46, 22, 26);
-  ctx.fillStyle = '#fff';
-  ctx.fillRect(x - 11, y - 36, 22, 4);
-  ctx.fillStyle = '#e02828';
-  ctx.fillRect(x - 16, y - 45, 6, 18);
-  const shX = x + 11,
-    shY = y - 43;
-  const ang = walking ? 0.25 : (-Math.PI * 0.82 + Math.sin(t / 140) * 0.45);
-  ctx.translate(shX, shY);
-  ctx.rotate(ang);
-  ctx.fillRect(-3, 0, 6, 20);
-  ctx.fillStyle = '#ffd8b0';
-  ctx.fillRect(-4, 18, 8, 7);
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.fillStyle = '#fff';
-  ctx.beginPath();
-  ctx.arc(x, y - 56, 12, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#e02828';
-  ctx.fillRect(x - 12, y - 60, 24, 4);
-  ctx.fillStyle = '#1a2a44';
-  ctx.fillRect(x - 8, y - 56, 16, 6);
-  ctx.restore();
-}
-
-let enduroSignClicks = 0;
-window.addEventListener('pointerdown', (e) => {
-  if (!enduroActive || !enduroPaused) return;
-  const r = enduroCanvas.getBoundingClientRect();
-  if (!r.width || !r.height) return;
-  const x = (e.clientX - r.left) / r.width * enduroState.W;
-  const y = (e.clientY - r.top) / r.height * enduroState.H;
-  if (x < 500 || x > 608 || y < 162 || y > 256) return;
-  enduroSignClicks++;
-  if (enduroSignClicks < 90) return;
-  enduroSignClicks = 0;
-  const s = enduroState;
-  s.day = ENDURO_FINAL_DAY;
-  s.carsPassed = 0;
-  s.carsNeeded = enduroDayNeed(ENDURO_FINAL_DAY);
-  s.fuel = 100;
-  s.cars = [];
-  s.items = [];
-  s.boostT = 0;
-  s.skidT = 0;
-  s.burnT = 0;
-  s.alive = true;
-  s.crashCooldown = 0;
-  s.dawnT = 0;
-  enduroBgmLoad(ENDURO_BGM_SRC);
-  toggleGamePause();
-  enduroBeep(220, 0.1, 'square', 0.2);
-  setTimeout(() => enduroBeep(330, 0.1, 'square', 0.2), 110);
-  setTimeout(() => enduroBeep(440, 0.1, 'square', 0.2), 220);
-  setTimeout(() => enduroBeep(880, 0.3, 'square', 0.2), 330);
-}, true);
-
-function enduroLoseFuel(amount) {
-  const s = enduroState;
-  const before = s.fuel;
-  s.fuel = Math.max(0, s.fuel - amount);
-  const top = (s.fuelLoss && s.fuelLoss.t > 0) ? Math.max(s.fuelLoss.from, before) : before;
-  s.fuelLoss = {
-    from: top,
-    t: 2000
-  };
-}
-
-function enduroPlim() {
-  pongBeep(1319, 0.07, 'sine', 0.22);
-  setTimeout(() => pongBeep(1976, 0.18, 'sine', 0.2), 70);
-}
-
-function enduroMaybeSpawnItem(dt) {
-  const s = enduroState;
-  s.itemSpawnTimer += dt;
-  if (s.itemSpawnTimer < 2600) return;
-  const lane = enduroPickLane();
-  if (lane === null) return;
-  s.itemSpawnTimer = Math.random() * 700;
-  const r = Math.random();
-  const fuelChance = s.fuel < 35 ? 0.6 : 0.42;
-  let type;
-  if (r < fuelChance) type = 'fuel';
-  else if (r < fuelChance + (1 - fuelChance) * 0.45) type = 'boost';
-  else {
-    const pool = [s.day >= ENDURO_FINAL_DAY ? 'fire' : 'oil'];
-    if (enduroIsRainDay(s.day)) pool.push('puddle', 'puddle');
-    if (s.day >= 5) pool.push('tire');
-    type = pool[Math.floor(Math.random() * pool.length)];
-  }
-  s.items.push({
-    type,
-    x: lane,
-    z: 0
-  });
-}
-
-function enduroUpdate(now, dt) {
-  const s = enduroState;
-  if (s.won) {
-    enduroUpdateWin(dt);
-    return;
-  }
-  if (s.fuelLoss && s.fuelLoss.t > 0) s.fuelLoss.t -= dt;
-  if (s.burnT > 0) s.burnT -= dt;
-  if (s.dawnT > 0) s.dawnT -= dt;
-  if (s.gasOutT > 0) {
-    s.speed = Math.max(0, s.speed - 0.01 * dt);
-    s.roadOffset += s.speed * 0.012 * dt;
-    s.gasOutT -= dt;
-    if (s.gasOutT <= 0) {
-      enduroReset(s.day);
-      enduroBeep(220, 0.08);
-      setTimeout(() => enduroBeep(440, 0.12), 100);
-      setTimeout(() => enduroBeep(660, 0.16), 240);
-    }
-    return;
-  }
-  if (!s.alive) {
-    if (s.crashCooldown > 0) {
-      s.crashCooldown -= dt;
-      if (s.crashCooldown <= 0) {
-        s.alive = true;
-        s.speed = 2;
-        s.playerX *= 0.3;
-      }
-    }
-    return;
-  }
-  if (s.skidT > 0) {
-    s.skidT -= dt;
-    const k = s.skidStrong ? 1.8 : 1;
-    s.playerX += s.skidDir * 0.0016 * k * dt * Math.sin(now / 70);
-    s.playerX += s.skidDir * 0.0007 * k * dt;
-  } else {
-    const turnSpeed = 0.0022 * dt;
-    if (s.keys.left) s.playerX -= turnSpeed;
-    if (s.keys.right) s.playerX += turnSpeed;
-  }
-  s.playerX = Math.max(-1, Math.min(1, s.playerX));
-  if (s.boostT > 0) s.boostT -= dt;
-  const progress = s.carsPassed / s.carsNeeded;
-  s.cruiseSpeed = s.day >= ENDURO_FINAL_DAY ?
-    Math.min(8.34, 6.95 + progress * 1.39) :
-    Math.min(7.5, 2 + (s.day - 1) * 0.55 + progress * 0.45);
-  const target = s.boostT > 0 ? Math.min(s.maxSpeed, s.cruiseSpeed + 3) : s.cruiseSpeed;
-  if (s.speed < target) s.speed = Math.min(target, s.speed + (s.boostT > 0 ? 0.02 : 0.004) * dt);
-  else if (s.speed > target) s.speed = Math.max(target, s.speed - 0.003 * dt);
-  if (s.skidT > 0) s.speed = Math.max(s.minSpeed, s.speed - 0.004 * dt);
-  s.speed = Math.max(s.minSpeed, Math.min(s.maxSpeed, s.speed));
-  s.roadOffset += s.speed * 0.012 * dt;
-
-  if (s.boostT <= 0) s.fuel -= 0.0022 * dt;
-  if (s.fuel <= 0) {
-    s.fuel = 0;
-    s.gasOutT = 2800;
-    s.boostT = 0;
-    s.skidT = 0;
-    enduroBeep(330, 0.15, 'square', 0.2);
-    setTimeout(() => enduroBeep(220, 0.15, 'square', 0.2), 170);
-    setTimeout(() => enduroBeep(110, 0.4, 'square', 0.22), 340);
-    return;
-  }
-
-  for (let i = s.items.length - 1; i >= 0; i--) {
-    const it = s.items[i];
-    const prevZ = it.z;
-    it.z += s.speed * 0.0014 * dt;
-    const hit = prevZ < 0.97 && it.z > 0.82 && Math.abs(it.x - s.playerX) < 0.24;
-    if (!hit) {
-      if (it.z >= 1.1) s.items.splice(i, 1);
-      continue;
-    } {
-      s.items.splice(i, 1);
-      if (it.type === 'fuel') {
-        s.fuel = Math.min(100, s.fuel + 30);
-        enduroPlim();
-      } else if (it.type === 'boost') {
-        s.boostT = 3000;
-        enduroBeep(440, 0.06, 'square', 0.16);
-        setTimeout(() => enduroBeep(660, 0.06, 'square', 0.16), 60);
-        setTimeout(() => enduroBeep(990, 0.12, 'square', 0.16), 120);
-      } else if (it.type === 'fire') {
-        if (s.boostT <= 0) {
-          enduroLoseFuel(25);
-          s.burnT = 700;
-          enduroBeep(90, 0.3, 'sawtooth', 0.18);
-          setTimeout(() => enduroBeep(70, 0.25, 'sawtooth', 0.14), 120);
-        }
-      } else if (it.type === 'puddle') {
-        if (s.boostT <= 0) {
-          s.skidT = 1500;
-          s.skidStrong = true;
-          s.skidDir = Math.random() < 0.5 ? -1 : 1;
-          enduroBeep(520, 0.08, 'triangle', 0.14);
-          setTimeout(() => enduroBeep(260, 0.25, 'triangle', 0.12), 80);
-        }
-      } else if (it.type === 'tire') {
-        if (s.boostT <= 0) {
-          enduroLoseFuel(5);
-          s.alive = false;
-          s.crashCooldown = 800;
-          s.skidT = 0;
-          enduroBeep(60, 0.4, 'sawtooth', 0.3);
-          return;
-        }
-      } else if (it.type === 'oil') {
-        if (s.skidT <= 0 && s.boostT <= 0) {
-          s.skidT = 900;
-          s.skidStrong = false;
-          s.skidDir = Math.random() < 0.5 ? -1 : 1;
-          enduroLoseFuel(15);
-          s.boostT = 0;
-          enduroBeep(180, 0.35, 'sawtooth', 0.14);
-        }
-      }
-    }
-  }
-  enduroMaybeSpawnItem(dt);
-
-  s.beepStripeT += dt;
-  if (s.beepStripeT > 800 - s.speed * 60) {
-    s.beepStripeT = 0;
-    enduroBeep(60 + s.speed * 18, 0.04, 'sawtooth', 0.08);
-  }
-
-  for (let i = s.cars.length - 1; i >= 0; i--) {
-    const c = s.cars[i];
-    const carPrevZ = c.z;
-    c.z += s.speed * 0.0012 * dt;
-    if (s.boostT <= 0 && carPrevZ < 0.95 && c.z > 0.82 && Math.abs(c.x - s.playerX) < 0.22) {
-      enduroLoseFuel(5);
-      s.alive = false;
-      s.crashCooldown = 800;
-      s.boostT = 0;
-      enduroBeep(60, 0.4, 'sawtooth', 0.3);
-      s.cars.splice(i, 1);
-      continue;
-    }
-    if (c.z >= 1.1) {
-      s.cars.splice(i, 1);
-      s.carsPassed++;
-      enduroBeep(880, 0.05, 'square', 0.12);
-      if (s.carsPassed >= s.carsNeeded && s.day >= ENDURO_FINAL_DAY) {
-        enduroWin();
-        return;
-      }
-      if (s.carsPassed >= s.carsNeeded) {
-        s.day++;
-        if (typeof trackEnduroDay === 'function') trackEnduroDay(s.day);
-        s.carsPassed = 0;
-        s.carsNeeded = enduroDayNeed(s.day);
-        s.dawnT = 7000;
-        s.dayTrack = enduroPickTrack(s.dayTrack);
-        s.fuel = Math.min(100, s.fuel + 25);
-        enduroBeep(440, 0.1, 'square', 0.2);
-        setTimeout(() => enduroBeep(660, 0.1, 'square', 0.2), 110);
-        setTimeout(() => enduroBeep(880, 0.18, 'square', 0.2), 220);
-      }
-      continue;
-    }
-  }
-  enduroMaybeSpawn(dt);
-}
-
-function enduroDraw() {
-  const s = enduroState;
-  const ctx = enduroCtx;
-
-  const night = s.day >= ENDURO_FINAL_DAY;
-  const nowMs = performance.now();
-  const rain = enduroIsRainDay(s.day);
-  let dark = 0;
-  if (!night) {
-    const prog = s.carsPassed / s.carsNeeded;
-    dark = Math.max(0, Math.min(1, (prog - 0.8) / 0.2));
-    if (s.dawnT > 0) dark = Math.max(dark, s.dawnT > 3000 ? 1 : s.dawnT / 3000);
-  }
-  if (!night) {
-    const top = rain ? [74, 85, 96] : [26, 68, 128];
-    const bot = rain ? [122, 132, 140] : [255, 176, 112];
-    const nTop = [3, 5, 15],
-      nBot = [27, 35, 64];
-    const mix = (a, b, t) => 'rgb(' + a.map((v, i) => Math.round(v + (b[i] - v) * t)).join(',') + ')';
-    const skyGrad = ctx.createLinearGradient(0, 0, 0, s.horizonY);
-    skyGrad.addColorStop(0, mix(top, nTop, dark));
-    skyGrad.addColorStop(1, mix(bot, nBot, dark));
-    ctx.fillStyle = skyGrad;
-    ctx.fillRect(0, 0, s.W, s.horizonY);
-    if (dark > 0.05 && !rain) {
-      ctx.globalAlpha = dark;
-      ctx.fillStyle = 'rgba(255,255,255,0.7)';
-      for (let i = 0; i < 24; i++) {
-        const sx = (i * 97 + 31) % s.W,
-          sy = (i * 53 + 17) % (s.horizonY - 20);
-        ctx.fillRect(sx, sy, 2, 2);
-      }
-      ctx.fillStyle = '#f2ecd0';
-      ctx.beginPath();
-      ctx.arc(170, 98, 16, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.globalAlpha = 1;
-    }
-    ctx.fillStyle = rain ? '#22501c' : '#2a6020';
-    ctx.fillRect(0, s.horizonY, s.W, s.H - s.horizonY);
-  } else {
-    ctx.fillStyle = '#000';
-    ctx.fillRect(0, 0, s.W, s.horizonY);
-    ctx.fillStyle = 'rgba(255,255,255,0.6)';
-    for (let i = 0; i < 28; i++) {
-      const sx = (i * 97 + 31) % s.W,
-        sy = (i * 53 + 17) % (s.horizonY - 20);
-      if ((Math.floor(nowMs / 400) + i) % 7 !== 0) ctx.fillRect(sx, sy, 2, 2);
-    }
-    ctx.fillStyle = 'rgba(255,120,20,0.18)';
-    ctx.beginPath();
-    ctx.arc(470, 70, 40, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#ff8c1a';
-    ctx.beginPath();
-    ctx.arc(470, 70, 28, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = 'rgba(160,60,0,0.45)';
-    ctx.beginPath();
-    ctx.arc(460, 62, 6, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(480, 80, 4, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(476, 58, 3, 0, Math.PI * 2);
-    ctx.fill();
-    const lava = ctx.createLinearGradient(0, s.horizonY, 0, s.H);
-    lava.addColorStop(0, '#5a0a00');
-    lava.addColorStop(1, '#c42a00');
-    ctx.fillStyle = lava;
-    ctx.fillRect(0, s.horizonY, s.W, s.H - s.horizonY);
-    for (let i = 0; i < 26; i++) {
-      const t = ((i * 0.137) + (s.roadOffset * 0.02)) % 1;
-      const ly = s.horizonY + (s.H - s.horizonY) * Math.pow(t, 1.8);
-      const side = i % 2 === 0 ? -1 : 1;
-      const lx = s.W / 2 + side * (90 + ((i * 71) % 260) * (0.3 + t));
-      const r = 2 + t * 14 + Math.sin(nowMs / 200 + i) * 2;
-      ctx.fillStyle = i % 3 === 0 ? '#ffd040' : '#ff7a10';
-      ctx.beginPath();
-      ctx.ellipse(lx, ly, Math.max(1, r * 1.6), Math.max(1, r * 0.6), 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-  ctx.fillStyle = '#5a3a1f';
-  ctx.fillRect(528, 218, 5, 36);
-  ctx.fillRect(572, 218, 5, 36);
-  ctx.fillStyle = '#a06030';
-  ctx.fillRect(508, 170, 92, 52);
-  ctx.strokeStyle = '#3a1f0a';
-  ctx.lineWidth = 2;
-  ctx.strokeRect(508, 170, 92, 52);
-  ctx.fillStyle = '#fff';
-  ctx.font = 'bold 14px monospace';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('CANAL', 554, 188);
-  ctx.fillText('90', 554, 206);
-  ctx.fillStyle = night ? '#0d0d0d' : '#404040';
-  ctx.beginPath();
-  ctx.moveTo(s.W / 2 - s.roadTopW / 2, s.horizonY);
-  ctx.lineTo(s.W / 2 + s.roadTopW / 2, s.horizonY);
-  ctx.lineTo(s.W / 2 + s.roadBotW / 2, s.H);
-  ctx.lineTo(s.W / 2 - s.roadBotW / 2, s.H);
-  ctx.closePath();
-  ctx.fill();
-  ctx.strokeStyle = night ? '#ff7a10' : '#fff';
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(s.W / 2 - s.roadTopW / 2, s.horizonY);
-  ctx.lineTo(s.W / 2 - s.roadBotW / 2, s.H);
-  ctx.moveTo(s.W / 2 + s.roadTopW / 2, s.horizonY);
-  ctx.lineTo(s.W / 2 + s.roadBotW / 2, s.H);
-  ctx.stroke();
-  for (let i = 0; i < 14; i++) {
-    const t = ((i / 14) + (s.roadOffset % 1) / 14) % 1;
-    const y = s.horizonY + (s.H - s.horizonY) * Math.pow(t, 1.8);
-    const stripeH = 4 + t * 18;
-    const stripeW = 4 + t * 14;
-    if (t > 0.05 && Math.floor(t * 14) % 2 === 0) {
-      ctx.fillStyle = night ? '#ffb040' : '#fff';
-      ctx.fillRect(s.W / 2 - stripeW / 2, y, stripeW, stripeH);
-    }
-  }
-  if (!night && (dark > 0 || rain)) {
-    ctx.fillStyle = 'rgba(0,0,25,' + Math.min(0.7, dark * 0.6 + (rain ? 0.15 : 0)) + ')';
-    ctx.fillRect(0, s.horizonY, s.W, s.H - s.horizonY);
-  }
-  s.items.forEach(it => {
-    const t = it.z;
-    const roadW = s.roadTopW + (s.roadBotW - s.roadTopW) * Math.pow(t, 1.8);
-    const y = s.horizonY + (s.H - s.horizonY) * Math.pow(t, 1.8);
-    const cx = s.W / 2 + it.x * (roadW * 0.4);
-    const sz = 8 + t * 40;
-    enduroDrawItem(ctx, it.type, cx, y, sz);
-  });
-  s.cars.forEach(c => {
-    const t = c.z;
-    const roadW = s.roadTopW + (s.roadBotW - s.roadTopW) * Math.pow(t, 1.8);
-    const y = s.horizonY + (s.H - s.horizonY) * Math.pow(t, 1.8);
-    const carCx = s.W / 2 + c.x * (roadW * 0.4);
-    const carW = 14 + t * 60;
-    const carH = 10 + t * 40;
-    ctx.fillStyle = c.color;
-    ctx.fillRect(carCx - carW / 2, y - carH, carW, carH);
-    ctx.fillStyle = 'rgba(0,0,0,0.5)';
-    ctx.fillRect(carCx - carW * 0.3, y - carH + 4, carW * 0.6, carH * 0.35);
-  });
-  const playerY = s.H - 70;
-  const playerW = 64;
-  const playerH = 40;
-  let playerCx = s.W / 2 + s.playerX * (s.roadBotW * 0.4);
-  if (s.skidT > 0) playerCx += Math.sin(performance.now() / 40) * 6;
-  if (s.boostT > 0 && s.alive) {
-    const fl = 10 + Math.random() * 12;
-    ctx.fillStyle = '#ff8a1e';
-    ctx.fillRect(playerCx - 16, playerY + playerH, 10, fl);
-    ctx.fillRect(playerCx + 6, playerY + playerH, 10, fl);
-    ctx.fillStyle = '#ffe070';
-    ctx.fillRect(playerCx - 13, playerY + playerH, 4, fl * 0.6);
-    ctx.fillRect(playerCx + 9, playerY + playerH, 4, fl * 0.6);
-  }
-  if (s.alive || (Math.floor(performance.now() / 80) % 2 === 0)) {
-    ctx.fillStyle = !s.alive ? '#ffaa50' : (s.burnT > 0 && Math.floor(performance.now() / 70) % 2 ? '#ffd040' : '#ff5050');
-    ctx.fillRect(playerCx - playerW / 2, playerY, playerW, playerH);
-    ctx.fillStyle = 'rgba(0,0,0,0.5)';
-    ctx.fillRect(playerCx - playerW * 0.32, playerY + 6, playerW * 0.64, playerH * 0.35);
-    ctx.fillStyle = '#000';
-    ctx.fillRect(playerCx - playerW / 2 - 3, playerY + 4, 5, playerH - 8);
-    ctx.fillRect(playerCx + playerW / 2 - 2, playerY + 4, 5, playerH - 8);
-  }
-  if (rain && !night) {
-    ctx.strokeStyle = 'rgba(190,210,255,0.55)';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    const tt = nowMs / 1000;
-    for (let i = 0; i < 90; i++) {
-      const rx = ((i * 137.5) + tt * 160) % (s.W + 60) - 30;
-      const ry = ((i * 71.3) + tt * 620 * (0.8 + (i % 5) * 0.1)) % s.H;
-      ctx.moveTo(rx, ry);
-      ctx.lineTo(rx - 5, ry + 16);
-    }
-    ctx.stroke();
-  }
-  if (s.won) {
-    s.sparks.forEach(p => {
-      ctx.globalAlpha = Math.max(0, Math.min(1, p.life / 500));
-      ctx.fillStyle = p.col;
-      ctx.fillRect(p.x - 2, p.y - 2, 4, 4);
-    });
-    ctx.globalAlpha = 1;
-    enduroDrawPilot(ctx, playerCx, playerY + playerH, s.winT);
-  }
-  ctx.font = 'bold 24px monospace';
-  ctx.fillStyle = '#fff';
-  ctx.textBaseline = 'top';
-  ctx.textAlign = 'left';
-  const hudX = 44,
-    hudY = 38;
-  ctx.fillText('DIA ' + s.day, hudX, hudY);
-  ctx.textAlign = 'center';
-  ctx.fillText('CARROS: ' + s.carsPassed + '/' + s.carsNeeded, s.W / 2, hudY);
-  ctx.textAlign = 'right';
-  ctx.fillText('VEL ' + Math.floor(s.speed * 30), s.W - hudX, hudY);
-
-  const gx = hudX + 14,
-    gy = 104,
-    gw = 26,
-    gh = 230;
-  ctx.font = 'bold 14px monospace';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'bottom';
-  ctx.fillStyle = '#000';
-  ctx.fillText('GASOLINA', gx + gw / 2 + 1, gy - 5);
-  ctx.fillStyle = '#fff';
-  ctx.fillText('GASOLINA', gx + gw / 2, gy - 6);
-  ctx.fillStyle = 'rgba(0,0,0,0.6)';
-  ctx.fillRect(gx - 3, gy - 3, gw + 6, gh + 6);
-  ctx.strokeStyle = '#fff';
-  ctx.lineWidth = 2;
-  ctx.strokeRect(gx - 3, gy - 3, gw + 6, gh + 6);
-  const fh = gh * (s.fuel / 100);
-  const low = s.fuel < 25;
-  const blinkOff = low && Math.floor(performance.now() / 250) % 2 === 0;
-  const turbo = s.boostT > 0;
-  if (!blinkOff || turbo) {
-    ctx.fillStyle = turbo ? '#3ee05a' : (low ? '#ff5030' : '#ffd840');
-    ctx.fillRect(gx, gy + gh - fh, gw, fh);
-    ctx.fillStyle = 'rgba(255,255,255,0.35)';
-    ctx.fillRect(gx + 3, gy + gh - fh, 5, fh);
-  }
-  if (s.fuelLoss && s.fuelLoss.t > 0 && s.fuelLoss.from > s.fuel) {
-    const lostTop = gh * (Math.min(100, s.fuelLoss.from) / 100);
-    if (Math.floor(performance.now() / 120) % 2 === 0) {
-      ctx.fillStyle = '#ff2a2a';
-      ctx.fillRect(gx, gy + gh - lostTop, gw, lostTop - fh);
-      ctx.fillStyle = 'rgba(255,255,255,0.35)';
-      ctx.fillRect(gx + 3, gy + gh - lostTop, 5, lostTop - fh);
-    }
-  }
-  ctx.fillStyle = 'rgba(255,255,255,0.5)';
-  for (let i = 1; i < 4; i++) ctx.fillRect(gx, gy + gh * i / 4, 6, 2);
-
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  if (s.won) {
-    const pop = Math.min(1, s.winT / 500);
-    ctx.save();
-    ctx.translate(s.W / 2, s.H / 2 - 70);
-    ctx.scale(pop, pop);
-    ctx.font = 'bold 48px monospace';
-    ctx.fillStyle = '#000';
-    ctx.fillText('PARABÉNS!', 3, 3);
-    ctx.fillStyle = Math.floor(nowMs / 300) % 2 ? '#ffd840' : '#fff';
-    ctx.fillText('PARABÉNS!', 0, 0);
-    ctx.font = 'bold 26px monospace';
-    ctx.fillStyle = '#000';
-    ctx.fillText('VOCÊ ZEROU O JOGO!', 2, 50);
-    ctx.fillStyle = '#fff';
-    ctx.fillText('VOCÊ ZEROU O JOGO!', 0, 48);
-    ctx.restore();
-  } else if (s.gasOutT > 0) {
-    ctx.font = 'bold 40px monospace';
-    ctx.fillStyle = '#000';
-    ctx.fillText('SEM GASOLINA!', s.W / 2 + 3, s.H / 2 - 40 + 3);
-    ctx.fillStyle = '#ffd840';
-    ctx.fillText('SEM GASOLINA!', s.W / 2, s.H / 2 - 40);
-    ctx.font = 'bold 20px monospace';
-    ctx.fillStyle = '#000';
-    ctx.fillText('VOLTANDO AO INÍCIO DO DIA ' + s.day, s.W / 2 + 2, s.H / 2 + 2);
-    ctx.fillStyle = '#fff';
-    ctx.fillText('VOLTANDO AO INÍCIO DO DIA ' + s.day, s.W / 2, s.H / 2);
-  } else if (s.boostT > 0) {
-    ctx.font = 'bold 26px monospace';
-    ctx.fillStyle = '#ff8a1e';
-    ctx.fillText('TURBO!', s.W / 2, 92);
-  } else if (s.burnT > 0) {
-    ctx.font = 'bold 26px monospace';
-    ctx.fillStyle = '#ff5030';
-    ctx.fillText('FOGO! -GASOLINA', s.W / 2, 92);
-  } else if (s.skidT > 0) {
-    ctx.font = 'bold 26px monospace';
-    ctx.fillStyle = '#fff';
-    ctx.fillText(s.skidStrong ? 'POÇA D\'ÁGUA!' : 'ÓLEO NA PISTA!', s.W / 2, 92);
-  } else if (night && s.carsPassed === 0 && !s.won) {
-    ctx.font = 'bold 26px monospace';
-    ctx.fillStyle = '#ff8c1a';
-    ctx.fillText('FASE FINAL!', s.W / 2, 92);
-  }
-}
-
-function enduroDrawItem(ctx, type, cx, y, sz) {
-  if (type === 'puddle') {
-    ctx.fillStyle = 'rgba(40,110,200,0.85)';
-    ctx.beginPath();
-    ctx.ellipse(cx, y - sz * 0.18, sz * 0.85, sz * 0.26, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = 'rgba(90,160,240,0.9)';
-    ctx.beginPath();
-    ctx.ellipse(cx + sz * 0.1, y - sz * 0.2, sz * 0.55, sz * 0.15, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = 'rgba(220,240,255,0.85)';
-    ctx.fillRect(cx - sz * 0.3, y - sz * 0.27, sz * 0.25, Math.max(1, sz * 0.04));
-    ctx.fillRect(cx + sz * 0.15, y - sz * 0.15, sz * 0.18, Math.max(1, sz * 0.03));
-    return;
-  }
-  if (type === 'tire') {
-    const r = sz * 0.48,
-      cy = y - r;
-    ctx.fillStyle = '#111';
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#333';
-    ctx.lineWidth = Math.max(1, r * 0.12);
-    ctx.beginPath();
-    ctx.arc(cx, cy, r * 0.8, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.fillStyle = '#9a9a9a';
-    ctx.beginPath();
-    ctx.arc(cx, cy, r * 0.42, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#555';
-    ctx.beginPath();
-    ctx.arc(cx, cy, r * 0.14, 0, Math.PI * 2);
-    ctx.fill();
-    return;
-  }
-  if (type === 'fire') {
-    const tt = performance.now() / 90;
-    const lick = (dx, w, h, col, ph) => {
-      const hh = h * (0.85 + Math.sin(tt + ph) * 0.15);
-      ctx.fillStyle = col;
-      ctx.beginPath();
-      ctx.moveTo(cx + dx - w / 2, y);
-      ctx.quadraticCurveTo(cx + dx - w / 2, y - hh * 0.5, cx + dx + Math.sin(tt * 1.3 + ph) * w * 0.2, y - hh);
-      ctx.quadraticCurveTo(cx + dx + w / 2, y - hh * 0.5, cx + dx + w / 2, y);
-      ctx.closePath();
-      ctx.fill();
-    };
-    lick(-sz * 0.3, sz * 0.5, sz * 0.8, '#d01a00', 0);
-    lick(sz * 0.3, sz * 0.5, sz * 0.75, '#d01a00', 2);
-    lick(0, sz * 0.7, sz * 1.05, '#ff6a00', 1);
-    lick(0, sz * 0.4, sz * 0.6, '#ffd040', 3);
-    return;
-  }
-  if (type === 'oil') {
-    ctx.fillStyle = '#0b0b10';
-    ctx.beginPath();
-    ctx.ellipse(cx, y - sz * 0.18, sz * 0.75, sz * 0.24, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.ellipse(cx + sz * 0.35, y - sz * 0.08, sz * 0.3, sz * 0.12, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = 'rgba(120,90,200,0.55)';
-    ctx.beginPath();
-    ctx.ellipse(cx - sz * 0.2, y - sz * 0.24, sz * 0.22, sz * 0.06, 0, 0, Math.PI * 2);
-    ctx.fill();
-    return;
-  }
-  if (type === 'boost') {
-    const w = sz * 1.0,
-      h = sz;
-    const th = h * 0.2;
-    const chev = (top, color, off) => {
-      ctx.fillStyle = color;
-      ctx.beginPath();
-      ctx.moveTo(cx + off, top + off);
-      ctx.lineTo(cx + w / 2 + off, top + h * 0.42 + off);
-      ctx.lineTo(cx + w / 2 + off, top + h * 0.42 + th + off);
-      ctx.lineTo(cx + off, top + th + off);
-      ctx.lineTo(cx - w / 2 + off, top + h * 0.42 + th + off);
-      ctx.lineTo(cx - w / 2 + off, top + h * 0.42 + off);
-      ctx.closePath();
-      ctx.fill();
-    };
-    const top1 = y - h,
-      top2 = y - h + h * 0.4;
-    chev(top2, '#7a3a00', 2);
-    chev(top1, '#7a3a00', 2);
-    chev(top2, '#ff8a1e', 0);
-    chev(top1, '#ffb050', 0);
-    return;
-  }
-  const w = sz * 0.8,
-    h = sz;
-  const x0 = cx - w / 2,
-    top = y - h;
-  ctx.fillStyle = '#7a6000';
-  ctx.fillRect(x0 + 2, top + 2, w, h);
-  ctx.fillStyle = '#ffd840';
-  ctx.fillRect(x0, top, w, h);
-  ctx.fillRect(x0 + w * 0.62, top - h * 0.14, w * 0.24, h * 0.16);
-  const r = Math.min(w, h) * 0.3,
-    sx = cx,
-    sy = top + h * 0.55;
-  ctx.fillStyle = '#d02020';
-  ctx.beginPath();
-  for (let i = 0; i < 10; i++) {
-    const a = -Math.PI / 2 + i * Math.PI / 5;
-    const rr = i % 2 === 0 ? r : r * 0.45;
-    const px = sx + Math.cos(a) * rr,
-      py = sy + Math.sin(a) * rr;
-    if (i === 0) ctx.moveTo(px, py);
-    else ctx.lineTo(px, py);
-  }
-  ctx.closePath();
-  ctx.fill();
-}
-
-function enduroLoop(now) {
-  if (!enduroActive) {
-    enduroBgmStop(false);
-    enduroRainSound(false);
-    return;
-  }
-  enduroBgmSync();
-  if (enduroPaused) {
-    if (_gameCount) enduroDraw();
-    enduroLastFrame = now;
-    enduroRaf = requestAnimationFrame(enduroLoop);
-    return;
-  }
-  const dt = Math.min(50, now - enduroLastFrame);
-  enduroLastFrame = now;
-  enduroUpdate(now, dt);
-  enduroDraw();
-  enduroRaf = requestAnimationFrame(enduroLoop);
-}
-
-(function() {
-  const again = document.getElementById('enduroAgain');
-  if (!again) return;
-  const restart = (e) => {
-    if (e) {
-      e.preventDefault();
-      e.stopPropagation();
-    }
-    enduroReset();
-    enduroBeep(220, 0.08);
-    setTimeout(() => enduroBeep(440, 0.12), 100);
-    setTimeout(() => enduroBeep(660, 0.16), 240);
-  };
-  again.addEventListener('click', restart);
-  again.addEventListener('pointerdown', (e) => e.stopPropagation());
-  window.addEventListener('keydown', (e) => {
-    if (enduroActive && !again.hidden && (e.key === 'Enter')) restart(e);
-  }, true);
-})();
-
-window.addEventListener('keydown', (e) => {
-  if (!enduroActive) return;
-  const k = enduroState.keys;
-  if (e.key === 'ArrowUp') {
-    e.preventDefault();
-    e.stopPropagation();
-  }
-  if (e.key === 'ArrowDown') {
-    k.down = true;
-    e.preventDefault();
-    e.stopPropagation();
-  }
-  if (e.key === 'ArrowLeft') {
-    k.left = true;
-    e.preventDefault();
-    e.stopPropagation();
-  }
-  if (e.key === 'ArrowRight') {
-    k.right = true;
-    e.preventDefault();
-    e.stopPropagation();
-  }
-  if (e.key === 'Escape') {
-    enduroStop();
-    e.preventDefault();
-    e.stopPropagation();
-  }
-}, true);
-window.addEventListener('keyup', (e) => {
-  if (!enduroActive) return;
-  const k = enduroState.keys;
-  if (e.key === 'ArrowUp') {
-    e.preventDefault();
-    e.stopPropagation();
-  }
-  if (e.key === 'ArrowDown') {
-    k.down = false;
-    e.preventDefault();
-    e.stopPropagation();
-  }
-  if (e.key === 'ArrowLeft') {
-    k.left = false;
-    e.preventDefault();
-    e.stopPropagation();
-  }
-  if (e.key === 'ArrowRight') {
-    k.right = false;
-    e.preventDefault();
-    e.stopPropagation();
-  }
-}, true);
-
-
-const ENDURO_UNLOCK_KEY = 'canal90_enduro_unlocked';
-const ENDURO_UNLOCK_THRESHOLD = 5;
-
-function isEnduroUnlocked() {
-  try {
-    return localStorage.getItem(ENDURO_UNLOCK_KEY) === '1';
-  } catch (e) {
-    return false;
-  }
-}
-
-const unlockModalEl = document.getElementById('unlockModal');
-const unlockCloseBtn = document.getElementById('unlockClose');
-const unlockPlayBtn = document.getElementById('unlockPlay');
-
-function enduroVictoryFanfare() {
-  const notes = [{
-    f: 523,
-    t: 0,
-    d: 0.12
-  }, {
-    f: 659,
-    t: 130,
-    d: 0.12
-  }, {
-    f: 784,
-    t: 260,
-    d: 0.12
-  }, {
-    f: 1047,
-    t: 390,
-    d: 0.20
-  }, {
-    f: 784,
-    t: 600,
-    d: 0.10
-  }, {
-    f: 1047,
-    t: 720,
-    d: 0.35
-  }];
-  notes.forEach(n => setTimeout(() => pongBeep(n.f, n.d, 'square', 0.22), n.t));
-}
-
-function unlockEnduro() {
-  if (isEnduroUnlocked()) return;
-  try {
-    localStorage.setItem(ENDURO_UNLOCK_KEY, '1');
-  } catch (e) {}
-  if (typeof enduroBgmPrefetchAll === 'function') enduroBgmPrefetchAll();
-  if (typeof trackEnduroUnlocked === 'function') trackEnduroUnlocked();
-  if (pongActive) {
-    pongPaused = true;
-    updatePauseOverlay();
-  }
-  ensureAudio();
-  enduroVictoryFanfare();
-  setTimeout(() => {
-    if (unlockModalEl) unlockModalEl.classList.add('show');
-  }, 200);
-}
-
-function closeUnlockModal() {
-  if (unlockModalEl) unlockModalEl.classList.remove('show');
-  if (pongActive) {
-    pongPaused = true;
-    updatePauseOverlay();
-  }
-}
-
-function startEnduroFromUnlock() {
-  if (unlockModalEl) unlockModalEl.classList.remove('show');
-  enduroBgmUnlock();
-  if (pongActive) {
-    pongStop(() => enduroStart());
-  } else {
-    enduroStart();
-  }
-}
-
-if (unlockCloseBtn) unlockCloseBtn.addEventListener('click', closeUnlockModal);
-if (unlockPlayBtn) unlockPlayBtn.addEventListener('click', startEnduroFromUnlock);
-if (unlockModalEl) {
-  unlockModalEl.addEventListener('click', (e) => {
-    if (e.target === unlockModalEl) closeUnlockModal();
-  });
-}
-
 
 const screenEl = document.getElementById('screen');
 const antennaLeftEl = document.getElementById('antennaLeft');
@@ -21810,9 +19914,6 @@ applyConfigFilters();
     const action = link.dataset.action;
 
     e.preventDefault();
-    if ((pongActive && !pongPaused) || (snakeActive && !snakePaused) || (enduroActive && !enduroPaused)) {
-      toggleGamePause();
-    }
     switch (action) {
       case 'how':
         openInfoModal('modalHow');
@@ -22176,14 +20277,11 @@ function closeInfoModal(id) {
         case 'timer':
           if (powered && typeof openTimerModal === 'function') openTimerModal();
           break;
-        case 'pong':
-          if (typeof pongTogglePong === 'function') pongTogglePong();
+        case 'vcr-rew':
+          if (powered && typeof vcrRewind === 'function') vcrRewind();
           break;
-        case 'snake':
-          if (typeof snakeToggle === 'function') snakeToggle();
-          break;
-        case 'enduro':
-          if (typeof enduroToggle === 'function') enduroToggle();
+        case 'vcr-ff':
+          if (powered && typeof vcrFastForward === 'function') vcrFastForward();
           break;
         case 'mode-padrao':
           if (powered && typeof setMode === 'function') setMode('PADRAO');
@@ -22236,19 +20334,6 @@ function closeInfoModal(id) {
       });
     });
   }
-
-  function updateEnduroVisibility() {
-    const enduroItem = document.getElementById('shortcutEnduroItem');
-    if (!enduroItem) return;
-    const unlocked = (typeof isAchievementUnlocked === 'function') && isAchievementUnlocked('bidu');
-    enduroItem.classList.toggle('locked', !unlocked);
-  }
-
-  const _origOpenInfoModal = openInfoModal;
-  window.openInfoModal = function(id) {
-    if (id === 'modalShortcuts') updateEnduroVisibility();
-    return _origOpenInfoModal(id);
-  };
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', bind);
@@ -23278,20 +21363,6 @@ function unlockAchievement(id) {
   saveAchievements(d);
   const modal = document.getElementById('modalAchievements');
   if (modal && modal.classList.contains('show')) renderAchievements();
-  if (typeof pongPaused !== 'undefined') {
-    if (pongActive && !pongPaused) {
-      pongPaused = true;
-      updatePauseOverlay();
-    }
-    if (snakeActive && !snakePaused) {
-      snakePaused = true;
-      updatePauseOverlay();
-    }
-    if (enduroActive && !enduroPaused) {
-      enduroPaused = true;
-      updatePauseOverlay();
-    }
-  }
   _achQueue.push(id);
   if (!_achToastVisible) processAchQueue();
   if (id === 'lendario' && typeof showTvColorPicker === 'function') {
@@ -25742,19 +23813,6 @@ const SALA_MODE = (function() {
         window.salaSetVisual(visual === 'sala' ? 'cheia' : 'sala');
         renderMenu();
         return;
-      case 'sala-pong':
-        closeMenu();
-        pongTogglePong();
-        return;
-      case 'sala-snake':
-        closeMenu();
-        snakeToggle();
-        return;
-      case 'sala-enduro':
-        if (!(typeof isEnduroUnlocked === 'function' && isEnduroUnlocked())) return;
-        closeMenu();
-        enduroToggle();
-        return;
     }
     return _handleMenuAction(action);
   };
@@ -25843,7 +23901,6 @@ const SALA_MODE = (function() {
   };
 
   function tmRender() {
-    const enduroOk = typeof isEnduroUnlocked === 'function' && isEnduroUnlocked();
     const muted = typeof isMuted !== 'undefined' && isMuted;
     const mode = typeof currentMode !== 'undefined' ? currentMode : 'PADRAO';
     const cv = (k) => (typeof configValues !== 'undefined' && configValues[k] != null) ? configValues[k] + '%' : '';
@@ -25858,8 +23915,8 @@ const SALA_MODE = (function() {
           tmTile('go-funcoes', 'funcs', 'Funções', {
             sub: 'Som, relógio, timer…'
           }) +
-          tmTile('go-jogos', 'games', 'Jogos', {
-            sub: 'Ping, Cobrinha, Caranga'
+          tmTile('go-especial', 'film', 'Sessão Especial', {
+            sub: _especialState ? _especialState.label : 'Programa, gênero, maratona'
           }) +
           tmTile('go-config', 'gear', APP ? 'Ajustes' : 'Config', {
             sub: 'Brilho, cor, filtro…'
@@ -25913,15 +23970,6 @@ const SALA_MODE = (function() {
           }) +
           tmTile('visual', visual === 'sala' ? 'tv' : 'full', 'Visual', {
             sub: visual === 'sala' ? 'TV na sala' : 'Tela cheia'
-          });
-        break;
-      case 'jogos':
-        title = 'JOGOS';
-        tiles = tmTile('pong', 'ping', 'Ping') +
-          tmTile('snake', 'snake', 'Cobrinha') +
-          tmTile('enduro', enduroOk ? 'car' : 'lock', 'Caranga', {
-            off: !enduroOk,
-            sub: enduroOk ? '' : 'Mande bem no Ping pra desbloquear'
           });
         break;
       case 'config':
@@ -26148,18 +24196,13 @@ const SALA_MODE = (function() {
         tmClose();
         setMode(a.slice(5));
         return;
-      case 'pong':
+      case 'go-especial':
         tmClose();
-        handleMenuAction('sala-pong');
-        return;
-      case 'snake':
-        tmClose();
-        handleMenuAction('sala-snake');
-        return;
-      case 'enduro':
-        if (b.classList.contains('dis')) return;
-        tmClose();
-        handleMenuAction('sala-enduro');
+        if (typeof openMenu === 'function') {
+          menuScreen = 'especial';
+          openMenu();
+          renderMenu();
+        }
         return;
       case 'cfg-contraste':
       case 'cfg-brilho':
@@ -26457,18 +24500,14 @@ const SALA_MODE = (function() {
     e.keyCode === 13 || e.keyCode === 23 || e.keyCode === 66 || e.keyCode === 195 || e.keyCode === 65376;
   const isBack = (e) => BACK_KEYS.includes(e.key) || e.keyCode === 10009 || e.keyCode === 461;
   const isPower = (e) => POWER_KEYS.includes(e.key) || e.keyCode === 409;
-  const gameOn = () => (typeof pongActive !== 'undefined' && pongActive) || (typeof snakeActive !== 'undefined' && snakeActive) || (typeof enduroActive !== 'undefined' && enduroActive);
+  const gameOn = () => false;
   const eat = (e) => {
     e.preventDefault();
     e.stopPropagation();
   };
   const keyLog = [];
 
-  function stopGame() {
-    if (pongActive) pongStop();
-    else if (snakeActive) snakeStop();
-    else if (enduroActive) enduroStop();
-  }
+  function stopGame() {}
 
   function goBack(ctx) {
     if (ctx.type === 'tm') {
