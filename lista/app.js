@@ -34,6 +34,7 @@ const state = {
 };
 
 let customConfirmFn = null;
+let customSecondaryFn = null;
 
 const $ = (id) => document.getElementById(id);
 const ptCollator = new Intl.Collator('pt-BR', { sensitivity: 'base' });
@@ -697,7 +698,27 @@ function openEditModal(keys) {
   openModal('editModal');
 }
 
-function openConfirmDialog({ title, message, confirmText = 'Confirmar', confirmClass = 'btn-pri', onConfirm }) {
+function resetSecondaryDeleteBtn() {
+  customSecondaryFn = null;
+  const secBtn = $('btnSecondaryDelete');
+  if (secBtn) {
+    secBtn.hidden = true;
+    secBtn.textContent = '';
+    secBtn.className = 'btn btn-pri';
+  }
+}
+
+function openConfirmDialog({
+  title,
+  message,
+  confirmText = 'Confirmar',
+  confirmClass = 'btn-pri',
+  onConfirm,
+  secondaryText = '',
+  secondaryClass = 'btn-pri',
+  onSecondary = null
+}) {
+  resetSecondaryDeleteBtn();
   const h3 = document.querySelector('#deleteModal .modal-head h3');
   if (h3) h3.textContent = title || 'Confirmar';
   $('deleteMessage').textContent = message || '';
@@ -705,11 +726,21 @@ function openConfirmDialog({ title, message, confirmText = 'Confirmar', confirmC
   btn.textContent = confirmText;
   btn.className = `btn ${confirmClass}`;
   customConfirmFn = onConfirm;
+  if (secondaryText && typeof onSecondary === 'function') {
+    const secBtn = $('btnSecondaryDelete');
+    if (secBtn) {
+      secBtn.textContent = secondaryText;
+      secBtn.className = `btn ${secondaryClass}`;
+      secBtn.hidden = false;
+      customSecondaryFn = onSecondary;
+    }
+  }
   openModal('deleteModal');
 }
 
 function openDeleteModal(keys) {
   customConfirmFn = null;
+  resetSecondaryDeleteBtn();
   state.deleteKeys = keys;
   const h3 = document.querySelector('#deleteModal .modal-head h3');
   if (h3) h3.textContent = 'Confirmar exclusão';
@@ -1882,17 +1913,40 @@ document.addEventListener('DOMContentLoaded', () => {
       alert('Erro ao salvar: ' + err.message);
     } finally {
       btn.disabled = false;
+      if (secBtn) secBtn.disabled = false;
     }
   });
 
-  // Confirmar exclusão (Grade ou customizado das abas Fontes/Revisão)
+  // Confirmar exclusão (Grade ou customizado das abas Fontes/Revisão/Canais)
+  $('btnSecondaryDelete').addEventListener('click', async () => {
+    if (typeof customSecondaryFn !== 'function') return;
+    const secBtn = $('btnSecondaryDelete');
+    const mainBtn = $('btnConfirmDelete');
+    secBtn.disabled = true;
+    mainBtn.disabled = true;
+    try {
+      await customSecondaryFn();
+      resetSecondaryDeleteBtn();
+      customConfirmFn = null;
+      closeModal('deleteModal');
+    } catch (err) {
+      alert('Erro: ' + err.message);
+    } finally {
+      secBtn.disabled = false;
+      mainBtn.disabled = false;
+    }
+  });
+
   $('btnConfirmDelete').addEventListener('click', async () => {
     const btn = $('btnConfirmDelete');
+    const secBtn = $('btnSecondaryDelete');
     btn.disabled = true;
+    if (secBtn) secBtn.disabled = true;
     try {
       if (typeof customConfirmFn === 'function') {
         await customConfirmFn();
         customConfirmFn = null;
+        resetSecondaryDeleteBtn();
         closeModal('deleteModal');
       } else {
         const r = await fetch('/api/lista/bulk', {
@@ -1911,6 +1965,7 @@ document.addEventListener('DOMContentLoaded', () => {
       alert('Erro ao excluir: ' + err.message);
     } finally {
       btn.disabled = false;
+      if (secBtn) secBtn.disabled = false;
     }
   });
 
@@ -2326,17 +2381,43 @@ document.addEventListener('DOMContentLoaded', () => {
         alert(err.message);
       }
     } else if (e.target.closest('.ch-del')) {
-      window.TV90_MGR.confirmDelete(
-        `Tem certeza que deseja excluir o canal "${orig}"? Se tiver vídeos, eles serão movidos para UNKNOWN.`,
-        async () => {
-          const r = await fetch('/api/canais/' + encodeURIComponent(orig) + '?force=1', { method: 'DELETE' });
-          const j = await r.json();
-          if (!r.ok || !j.ok) throw new Error(j.erro || 'Erro ao excluir canal');
-          canaisState.editingCanal = null;
-          await loadCanaisTab();
-          await fetchCatalog();
-        }
-      );
+      const chInfo = canaisState.items.find(x => x.canal === orig);
+      const count = chInfo ? (Number(chInfo.count) || 0) : 0;
+      const runChannelDelete = async (actionQuery) => {
+        const qs = actionQuery ? `?videosAction=${encodeURIComponent(actionQuery)}` : '';
+        const r = await fetch('/api/canais/' + encodeURIComponent(orig) + qs, { method: 'DELETE' });
+        const j = await r.json();
+        if (!r.ok || !j.ok) throw new Error(j.erro || 'Erro ao excluir canal');
+        canaisState.editingCanal = null;
+        await loadCanaisTab();
+        await fetchCatalog();
+      };
+
+      if (count > 0 && orig !== 'UNKNOWN') {
+        openConfirmDialog({
+          title: `Excluir canal "${orig}"`,
+          message: `O canal "${orig}" possui ${count} vídeo(s). Você deseja mover esses vídeos para UNKNOWN ou excluir o canal junto com todos os seus vídeos?`,
+          secondaryText: 'Mover p/ UNKNOWN',
+          secondaryClass: 'btn-pri',
+          onSecondary: () => runChannelDelete('move'),
+          confirmText: 'Excluir canal e vídeos',
+          confirmClass: 'btn-danger',
+          onConfirm: () => runChannelDelete('delete')
+        });
+      } else if (count > 0 && orig === 'UNKNOWN') {
+        openConfirmDialog({
+          title: 'Excluir canal UNKNOWN',
+          message: `O canal UNKNOWN possui ${count} vídeo(s). Deseja excluir o canal e apagar definitivamente esses ${count} vídeo(s)?`,
+          confirmText: 'Excluir canal e vídeos',
+          confirmClass: 'btn-danger',
+          onConfirm: () => runChannelDelete('delete')
+        });
+      } else {
+        window.TV90_MGR.confirmDelete(
+          `Tem certeza que deseja excluir o canal "${orig}"? (Nenhum vídeo vinculado)`,
+          () => runChannelDelete('')
+        );
+      }
     }
   });
 
@@ -2390,6 +2471,7 @@ window.TV90_MGR = {
   refreshCatalog: fetchCatalog,
   loadCanaisTab: () => window._loadCanaisTab && window._loadCanaisTab(),
   confirmDelete(message, onConfirm) {
+    resetSecondaryDeleteBtn();
     const h3 = document.querySelector('#deleteModal .modal-head h3');
     if (h3) h3.textContent = 'Confirmar exclusão';
     const btn = $('btnConfirmDelete');

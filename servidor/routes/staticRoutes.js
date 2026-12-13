@@ -1,0 +1,141 @@
+'use strict';
+
+const fsp = require('fs/promises');
+const path = require('path');
+const crypto = require('crypto');
+const { MIME } = require('../config/constants');
+const {
+  negotiateEncoding,
+  compressBuffer,
+  sendJson,
+  sendNotFound,
+  sendStaticFile
+} = require('../http/response');
+
+function resolveSafeStaticPath(baseDir, relPathname) {
+  const cleanRel = String(relPathname || '').replace(/^\/+/, '');
+  if (!cleanRel) return null;
+  if (cleanRel.split('/').some(seg => !seg || seg.startsWith('.'))) return null;
+  const resolved = path.resolve(baseDir, cleanRel);
+  if (resolved !== baseDir && !resolved.startsWith(baseDir + path.sep)) return null;
+  return resolved;
+}
+
+function registerStaticRoutes(router, { siteDir, listaRepo }) {
+  let indexCache = { mtimeMs: 0, etag: '', raw: null, gzip: null, br: null };
+
+  async function serveIndexHtml({ req, res }) {
+    const file = path.join(siteDir, 'index.html');
+    let st;
+    try {
+      st = await fsp.stat(file);
+    } catch (e) {
+      return sendNotFound(res);
+    }
+    if (st.mtimeMs !== indexCache.mtimeMs || !indexCache.raw) {
+      const html = await fsp.readFile(file, 'utf8');
+      const vStamp = Math.floor(st.mtimeMs / 1000);
+      const tag = `<script src="/cast/tv-extra.js?v=${vStamp}"></script>\n`;
+      const i = html.lastIndexOf('</body>');
+      const injected = i >= 0 ? html.slice(0, i) + tag + html.slice(i) : html + tag;
+      const raw = Buffer.from(injected, 'utf8');
+      const etag = `"idx-${crypto.createHash('md5').update(raw).digest('hex').slice(0, 16)}"`;
+      indexCache = { mtimeMs: st.mtimeMs, etag, raw, gzip: null, br: null };
+    }
+
+    const headers = {
+      'Content-Type': MIME['.html'],
+      'ETag': indexCache.etag,
+      'Cache-Control': 'no-cache',
+      'Vary': 'Accept-Encoding'
+    };
+
+    if (req.headers['if-none-match'] === indexCache.etag) {
+      res.writeHead(304, headers);
+      return res.end();
+    }
+
+    const enc = negotiateEncoding(req);
+    let body = indexCache.raw;
+    if (enc === 'br') {
+      if (!indexCache.br) indexCache.br = compressBuffer(indexCache.raw, 'br');
+      body = indexCache.br;
+      headers['Content-Encoding'] = 'br';
+    } else if (enc === 'gzip') {
+      if (!indexCache.gzip) indexCache.gzip = compressBuffer(indexCache.raw, 'gzip');
+      body = indexCache.gzip;
+      headers['Content-Encoding'] = 'gzip';
+    }
+
+    headers['Content-Length'] = body.length;
+    res.writeHead(200, headers);
+    return res.end(req.method === 'HEAD' ? undefined : body);
+  }
+
+  router.add('GET', '/tv90_lista_completa.js', ({ req, res }) => {
+    const enc = negotiateEncoding(req);
+    const bundle = listaRepo.getLibraryBundle(enc);
+    const headers = {
+      'Content-Type': MIME['.js'],
+      'ETag': bundle.etag,
+      'Cache-Control': 'no-cache',
+      'Vary': 'Accept-Encoding'
+    };
+    if (bundle.encoding) headers['Content-Encoding'] = bundle.encoding;
+    if (req.headers['if-none-match'] === bundle.etag) {
+      res.writeHead(304, headers);
+      return res.end();
+    }
+    headers['Content-Length'] = bundle.buffer.length;
+    res.writeHead(200, headers);
+    return res.end(req.method === 'HEAD' ? undefined : bundle.buffer);
+  });
+
+  router.add('GET', '/', serveIndexHtml);
+  router.add('GET', '/index.html', serveIndexHtml);
+
+  const serveListaIndex = ({ req, res }) => sendStaticFile(res, req, path.join(siteDir, 'lista', 'index.html'));
+  router.add('GET', '/lista', serveListaIndex);
+  router.add('GET', '/lista/', serveListaIndex);
+
+  const redirectCastTv = ({ res }) => {
+    res.writeHead(302, { Location: '/?sala&tv=1', 'Cache-Control': 'no-store' });
+    return res.end();
+  };
+  router.add('GET', '/cast', redirectCastTv);
+  router.add('GET', '/cast/', redirectCastTv);
+  router.add('GET', '/cast/index.html', redirectCastTv);
+
+  router.add('GET', '/cast/controle.html', ({ req, res }) => sendStaticFile(res, req, path.join(siteDir, 'remote', 'controle.html')));
+  router.add('GET', '/cast/tv-extra.js', ({ req, res }) => sendStaticFile(res, req, path.join(siteDir, 'remote', 'tv-extra.js')));
+  router.add('*', '/cast/relay.php', ({ req, res }) => sendJson(res, 404, { erro: 'use a ponte' }, req));
+  router.add('GET', '/cast/versao.json', ({ req, res }) => sendJson(res, 200, { v: 0 }, req));
+  router.add('*', '/stats.php', ({ res }) => { res.writeHead(204); return res.end(); });
+
+  const serveQr = ({ req, res }) => sendStaticFile(res, req, path.join(siteDir, 'remote', 'qr.html'));
+  router.add('GET', '/qr', serveQr);
+  router.add('GET', '/qr/', serveQr);
+
+  const redirectControle = ({ res }) => {
+    res.writeHead(302, { Location: '/qr' });
+    return res.end();
+  };
+  router.add('GET', '/controle', redirectControle);
+  router.add('GET', '/controle/', redirectControle);
+
+  router.setFallback(({ req, res, pathname }) => {
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      return sendNotFound(res);
+    }
+    if (/^\/(servidor|node_modules|data)(\/|$)/i.test(pathname)) {
+      return sendNotFound(res);
+    }
+    const targetFile = resolveSafeStaticPath(siteDir, pathname);
+    if (!targetFile || /\.(py|md)$/i.test(targetFile)) {
+      return sendNotFound(res);
+    }
+    return sendStaticFile(res, req, targetFile);
+  });
+}
+
+module.exports = { registerStaticRoutes, resolveSafeStaticPath };

@@ -592,7 +592,7 @@ tbody tr.selected { background: rgba(48, 192, 255, 0.08); }
 }
 .modal-lg { max-width: 780px; }
 .modal-xl { max-width: 1120px; }
-.modal-sm { max-width: 440px; }
+.modal-sm { max-width: 490px; }
 .modal-head {
   flex-shrink: 0;
   display: flex;
@@ -613,6 +613,7 @@ tbody tr.selected { background: rgba(48, 192, 255, 0.08); }
 .modal-foot {
   flex-shrink: 0;
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
   margin-top: 14px;
