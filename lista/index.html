@@ -45,12 +45,165 @@
   </header>
 
   <nav class="tabs-bar" aria-label="Seções do gerenciador">
+    <button type="button" class="tab-btn" data-tab="config">Config</button>
     <button type="button" class="tab-btn" data-tab="canais">Canais <span class="tab-badge" id="tabBadgeCanais">0</span></button>
     <button type="button" class="tab-btn active" data-tab="grade">Grade Atual <span class="tab-badge" id="tabBadgeGrade">0</span></button>
     <button type="button" class="tab-btn" data-tab="fontes">Fontes <span class="tab-badge" id="tabBadgeFontes">0</span></button>
     <button type="button" class="tab-btn" data-tab="revisao">Revisão <span class="tab-badge" id="tabBadgeRevisao">0</span></button>
     <button type="button" class="tab-btn" data-tab="buscar">Buscar <span class="tab-badge" id="tabBadgeBuscar">0</span></button>
   </nav>
+
+  <!-- ABA CONFIG -->
+  <main class="container tab-pane" id="tabConfig" hidden>
+    <div class="config-header">
+      <div>
+        <h2 class="config-title">Configurações do Player</h2>
+        <p class="config-sub">Ajuste o comportamento dos intervalos comerciais e opções gerais da TV.</p>
+      </div>
+      <div class="config-actions">
+        <span id="cfgStatus" class="config-status" aria-live="polite"></span>
+        <button type="button" class="btn btn-sec" id="btnSaveConfig">Salvar Configurações</button>
+      </div>
+    </div>
+
+    <details class="card config-card" open>
+      <summary class="config-card-head">
+        <h3><span class="cfg-caret">▾</span> Comerciais</h3>
+        <div class="config-inline-field" onclick="event.stopPropagation()">
+          <label for="cfgHistoricoNaoRepetir">
+            Histórico de não-repetição
+            <span class="cfg-info" data-tip="Quantidade de comerciais recentes que o player evita repetir em sequência.">i</span>
+          </label>
+          <div class="cfg-num-box">
+            <input type="number" id="cfgHistoricoNaoRepetir" min="0" max="100" value="10">
+            <span class="cfg-unit">itens</span>
+          </div>
+        </div>
+      </summary>
+
+      <div class="config-subgrid">
+        <div class="config-subcard">
+          <div class="config-subcard-head">
+            <h4>Intervalo Entre Programas</h4>
+            <button type="button" class="btn btn-sec cfg-pill-toggle active" id="btnEpAtivo" aria-pressed="true">Ativado</button>
+          </div>
+          <p class="config-hint">Controlado apenas por aqui (independe do toggle da TV). Vinhetas entram no random se ativado.</p>
+          <div id="epFieldsWrap" class="cfg-fields-wrap">
+            <div class="config-fields-2col">
+              <div class="config-field">
+                <span class="cfg-label">Chance de ocorrer <span class="cfg-info" data-tip="Probabilidade (0 a 100%) de entrar um bloco comercial quando um programa termina.">i</span></span>
+                <div class="cfg-slider-row">
+                  <input type="range" id="rngEpChance" min="0" max="100" value="70">
+                  <div class="cfg-num-box"><input type="number" id="cfgEpChance" min="0" max="100" value="70"><span class="cfg-unit">%</span></div>
+                </div>
+              </div>
+              <div class="config-field">
+                <span class="cfg-label">Duração máx. do bloco <span class="cfg-info" data-tip="Limite máximo de tempo (em segundos) do intervalo. Se passar disso, interrompe e vai pro próximo programa.">i</span></span>
+                <div class="cfg-slider-row">
+                  <input type="range" id="rngEpMaxDur" min="15" max="300" step="5" value="120">
+                  <div class="cfg-num-box"><input type="number" id="cfgEpMaxDur" min="15" max="900" value="120"><span class="cfg-unit">seg</span></div>
+                </div>
+              </div>
+              <div class="config-field">
+                <span class="cfg-label">Mín. de comerciais <span class="cfg-info" data-tip="Quantidade mínima de comerciais sorteados para o bloco entre programas.">i</span></span>
+                <div class="cfg-slider-row">
+                  <input type="range" id="rngEpMin" min="1" max="10" value="1">
+                  <div class="cfg-num-box"><input type="number" id="cfgEpMin" min="1" max="20" value="1"><span class="cfg-unit">un</span></div>
+                </div>
+              </div>
+              <div class="config-field">
+                <span class="cfg-label">Máx. de comerciais <span class="cfg-info" data-tip="Quantidade máxima de comerciais sorteados para o bloco entre programas.">i</span></span>
+                <div class="cfg-slider-row">
+                  <input type="range" id="rngEpMax" min="1" max="10" value="3">
+                  <div class="cfg-num-box"><input type="number" id="cfgEpMax" min="1" max="20" value="3"><span class="cfg-unit">un</span></div>
+                </div>
+              </div>
+            </div>
+            <label class="config-toggle">
+              <input type="checkbox" id="cfgEpVinhetaRandom">
+              <span>Incluir vinhetas da emissora no random</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="config-subcard">
+          <div class="config-subcard-head">
+            <h4>Intervalo no Meio de Programas Grandes</h4>
+          </div>
+          <p class="config-hint">Respeita o toggle "Comerciais Aleatórios" da TV. Toca Vinheta → Comerciais → Vinheta e volta de onde parou.</p>
+          <div class="config-fields-2col">
+            <div class="config-field">
+              <span class="cfg-label">Duração mín. do programa <span class="cfg-info" data-tip="Só interrompe no meio vídeos com duração igual ou maior que este valor (em minutos).">i</span></span>
+              <div class="cfg-slider-row">
+                <input type="range" id="rngMpDurMin" min="1" max="120" value="25">
+                <div class="cfg-num-box"><input type="number" id="cfgMpDurMin" min="1" max="300" value="25"><span class="cfg-unit">min</span></div>
+              </div>
+            </div>
+            <div class="config-field">
+              <span class="cfg-label">Margem final sem corte <span class="cfg-info" data-tip="Não dispara comercial se faltar menos que X minutos para o programa acabar.">i</span></span>
+              <div class="cfg-slider-row">
+                <input type="range" id="rngMpMargem" min="0" max="30" value="3">
+                <div class="cfg-num-box"><input type="number" id="cfgMpMargem" min="0" max="60" value="3"><span class="cfg-unit">min</span></div>
+              </div>
+            </div>
+            <div class="config-field">
+              <span class="cfg-label">Tempo mín. até o corte <span class="cfg-info" data-tip="Tempo mínimo de programa rodando até o player sortear um intervalo comercial no meio.">i</span></span>
+              <div class="cfg-slider-row">
+                <input type="range" id="rngMpIntMin" min="1" max="60" value="12">
+                <div class="cfg-num-box"><input type="number" id="cfgMpIntMin" min="1" max="180" value="12"><span class="cfg-unit">min</span></div>
+              </div>
+            </div>
+            <div class="config-field">
+              <span class="cfg-label">Tempo máx. até o corte <span class="cfg-info" data-tip="Tempo máximo de programa rodando antes de disparar um intervalo comercial no meio.">i</span></span>
+              <div class="cfg-slider-row">
+                <input type="range" id="rngMpIntMax" min="1" max="60" value="18">
+                <div class="cfg-num-box"><input type="number" id="cfgMpIntMax" min="1" max="180" value="18"><span class="cfg-unit">min</span></div>
+              </div>
+            </div>
+            <div class="config-field">
+              <span class="cfg-label">Mín. de comerciais <span class="cfg-info" data-tip="Quantidade mínima de comerciais sorteados para o intervalo no meio do programa.">i</span></span>
+              <div class="cfg-slider-row">
+                <input type="range" id="rngMpMin" min="1" max="10" value="2">
+                <div class="cfg-num-box"><input type="number" id="cfgMpMin" min="1" max="20" value="2"><span class="cfg-unit">un</span></div>
+              </div>
+            </div>
+            <div class="config-field">
+              <span class="cfg-label">Máx. de comerciais <span class="cfg-info" data-tip="Quantidade máxima de comerciais sorteados para o intervalo no meio do programa.">i</span></span>
+              <div class="cfg-slider-row">
+                <input type="range" id="rngMpMax" min="1" max="10" value="4">
+                <div class="cfg-num-box"><input type="number" id="cfgMpMax" min="1" max="20" value="4"><span class="cfg-unit">un</span></div>
+              </div>
+            </div>
+            <div class="config-field cfg-span-2">
+              <span class="cfg-label">Duração máx. do bloco <span class="cfg-info" data-tip="Limite máximo de tempo (em segundos) do intervalo no meio do programa.">i</span></span>
+              <div class="cfg-slider-row">
+                <input type="range" id="rngMpMaxDur" min="15" max="300" step="5" value="150">
+                <div class="cfg-num-box"><input type="number" id="cfgMpMaxDur" min="15" max="900" value="150"><span class="cfg-unit">seg</span></div>
+              </div>
+            </div>
+          </div>
+          <label class="config-toggle">
+            <input type="checkbox" id="cfgMpVinhetaSaida">
+            <span>Tocar vinheta na saída pro intervalo</span>
+          </label>
+          <label class="config-toggle">
+            <input type="checkbox" id="cfgMpVinhetaVolta">
+            <span>Tocar vinheta na volta pro programa</span>
+          </label>
+        </div>
+      </div>
+    </details>
+
+    <details class="card config-card" open>
+      <summary class="config-card-head">
+        <h3><span class="cfg-caret">▾</span> Geral</h3>
+      </summary>
+      <label class="config-toggle">
+        <input type="checkbox" id="cfgOsdMostrarTitulo">
+        <span>OSD: Mostrar título do programa ao trocar de canal <span class="cfg-info" data-tip="Exibe o título do programa (▶ Título) na parte inferior da tela por alguns segundos ao trocar de canal.">i</span></span>
+      </label>
+    </details>
+  </main>
 
   <!-- ABA 0: CANAIS -->
   <main class="container tab-pane" id="tabCanais" hidden>
@@ -1219,5 +1372,6 @@
   <script src="/lista/app.js"></script>
   <script src="/lista/fontes.js"></script>
   <script src="/lista/buscar.js"></script>
+  <script src="/lista/config.js"></script>
 </body>
 </html>
