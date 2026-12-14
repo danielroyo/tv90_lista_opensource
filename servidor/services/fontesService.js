@@ -272,12 +272,32 @@ function createFontesService({ listaRepo, fontesRepo, ytdlpService, log }) {
 
   function getOverview() {
     const fontesData = fontesRepo.getFontes();
+    const pendingItems = fontesRepo.getReview().items || [];
+    const ignoredItems = fontesRepo.getIgnored().items || [];
+    const bySource = {};
+    const inc = (key, field) => {
+      if (!key) return;
+      if (!bySource[key]) bySource[key] = { pending: 0, ignored: 0 };
+      bySource[key][field]++;
+    };
+    for (const it of pendingItems) {
+      if (it) inc(it.sourceId || it.sourceName, 'pending');
+    }
+    for (const it of ignoredItems) {
+      if (it) inc(it.sourceId || it.sourceName, 'ignored');
+    }
+
     return {
       autoSync: fontesRepo.normalizeAutoSync(fontesData.autoSync),
       globalRules: fontesData.globalRules || [],
       lastSyncLog: fontesData.lastSyncLog || null,
       sources: fontesData.sources || [],
-      syncStatus
+      syncStatus,
+      reviewCounts: {
+        pendingTotal: pendingItems.length,
+        ignoredTotal: ignoredItems.length,
+        bySource
+      }
     };
   }
 
