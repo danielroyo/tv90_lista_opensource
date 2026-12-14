@@ -134,7 +134,10 @@ function registerStaticRoutes(router, { siteDir, listaRepo }) {
     if (!targetFile || /\.(py|md)$/i.test(targetFile)) {
       return sendNotFound(res);
     }
-    return sendStaticFile(res, req, targetFile);
+    const extraHeaders = /^\/player\/assets\//i.test(pathname)
+      ? { 'Cache-Control': 'public, max-age=31536000, immutable' }
+      : undefined;
+    return sendStaticFile(res, req, targetFile, extraHeaders);
   });
 }
 

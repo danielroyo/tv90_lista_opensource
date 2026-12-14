@@ -36,46 +36,57 @@ O objetivo deste ciclo é modularizar os três monólitos atuais (`servidor/serv
   - Índice `Map` (`itemsByKey`), pré-indexação `_search` ignorando acentos (no texto livre e no modo Regex) e proteção anti-ReDoS com testes automatizados em `node:test`.
   - Paginação, filtragem, ordenação, `facets` e `/api/review/ids` no backend para `/api/review`, com auto-save das edições inline e `reviewCounts` leves em `/api/fontes`.
 
-### Fase 3 — Player Modular, Higienização & Correções de Transmissão (`index.html`)
+### ✅ Fase 3 — Player Modular, Higienização & Correções de Transmissão (`index.html` + `player/`) — *Concluída*
 - **Higienização e Desacoplamento de Assets (~25.7k linhas):**
-  - Externalizar o CSS (~2.000 linhas) e mídias em Base64 (~2 MB, como moldura da TV e texturas) para arquivos estáticos com cache longo.
-  - Remover código morto (resquícios de DOM/flags dos jogos antigos removidos, modais desativados, XHR síncrono de fallback e `document.write` do Cast).
+  - Externalizar o CSS (~9.1k linhas brutas, limpando CSS órfão dos jogos antigos e do sistema de conquistas removido) e mídias em Base64 (moldura da TV, texturas e SFX) para arquivos estáticos em `player/assets/` com cache longo (`immutable`).
+  - Remover código morto e legados descontinuados: resquícios de DOM/flags dos jogos antigos, **sistema de conquistas/selos** (removendo os PNGs em Base64, modais, toasts e lógica de desbloqueio), XHR síncrono de fallback, `document.write` bloqueante do Cast e rotina legada `tv90DownloadStandaloneSite`.
 - **Arquitetura Modular Compatível com Smart TVs:**
-  - Dividir a lógica do player por domínio (`core`, `playback`, `scheduler`, `broadcast/commercials`, `effects`, `ui/osd`, `integrations/remote`), centralizando o ciclo de vida de timers e preservando `_loadSeq`/`_trSeq`/`_reloadSeq` e todos os contratos públicos em `window.*`.
+  - Dividir a lógica do player por domínio (`core`, `scheduler`, `broadcast`, `playback`, `effects`, `ui`, `integrations`) sob `window.TV90`, centralizando o ciclo de vida de timers (`TimerRegistry`), desligando animações/canvas quando invisíveis e preservando `_loadSeq`/`_trSeq`/`_reloadSeq` e todos os contratos com `remote/tv-extra.js`.
 - **Correções Funcionais na Transmissão:**
-  - **Turno `MADRUGADA`:** corrigir `currentPeriodCode()` e `videoEligible()` no player para reconhecer e filtrar `MADRUGADA` corretamente no modo `Ao Vivo` (evitando que vídeos exclusivos da madrugada toquem durante o dia).
-  - **Filtro de Links Quebrados:** consumir os `dead_links` confirmados no boot/sorteio do player para não sortear vídeos sabidamente fora do ar.
-  - **Plantão & Corujão Configuráveis:** remover IDs e canais hardcoded no JavaScript, permitindo gerenciar pools de Plantão e vídeos de Corujão por emissora.
+  - **Turno `MADRUGADA` (`00:00–04:59`) & Tela `FORA DO AR`:** corrigir `currentPeriodCode()` e `videoEligible()` no player para reconhecer e filtrar `MADRUGADA` corretamente no modo `Ao Vivo` (evitando que vídeos exclusivos da madrugada toquem durante o dia).
+  - **Programa `Encerramento` & Fallback da Madrugada:** migrar os 7 vídeos clássicos de saída do ar para a grade (`tv90_lista.json`) como programa **`Encerramento`** em cada emissora. No modo `Ao Vivo`:
+    - Se a emissora **não tiver** programação de `MADRUGADA`, toca o vídeo de `Encerramento` da emissora (se houver) e depois cai em **chiado baixo** com OSD `FORA DO AR` informando o horário de retorno.
+    - Se a emissora **tiver** programação de `MADRUGADA`, a janela final **`04:30–04:59`** (faltando 30 min para as 05h) entra com o `Encerramento` da emissora seguido do `FORA DO AR` até as `05:00` (antes de abrir a programação da Manhã).
+  - **Programa `Plantão` Dinâmico:** remover o `PLANTAO_ID` hardcoded do JS e passar a usar diretamente os vídeos já cadastrados na grade sob o programa **`Plantão`** (filtrando por emissora e sem acentos).
+  - **Filtro de Links Quebrados:** consumir os `dead_links` confirmados no boot/sorteio do player para nunca sortear vídeos, comerciais ou vinhetas sabidamente fora do ar.
 
 ---
 
 ## 2. Próximas Entregas de Produto (Pós-Base Modular)
 
-### 1. Zapping Instantâneo / Buffer Inteligente de Canais Vizinhos
-- Com o núcleo de `playback` desacoplado na Fase 3, reestruturar o pré-carregamento aquecendo em background os canais adjacentes (`CH+` e `CH-`) para reduzir o tempo de troca de canal a quase zero, sem vazamento de áudio nem conflito de timers.
+### 1. Zapping Rápido, Nova Estática Procedural & Anti-Drift (`Ao Vivo`)
+- **Disparo imediato + Transição calibrada (`~750–900ms`):** iniciar o `loadVideoById` no milissegundo zero por trás da transição visual e aquecer em background os canais adjacentes (`CH+` e `CH-`) sem vazamento de áudio nem conflito de timers.
+- **Visual de Estática Procedural + Áudios Originais TV90:** renderizar neve/estática procedural viva em `<canvas>` (`Uint32Array`, zero peso de arquivo e zero repetição visual, pausada fora das transições) combinada com os áudios originais encorpados da TV90.
+- **Anti-Drift no Modo `Ao Vivo`:** watchdog suave que corrige desvios (`> 12s`, ex.: aba em background) via `seekTo` apenas na transmissão `Ao Vivo` normal (sem interferir em intervalos comerciais de meio de programa, Sessão Especial ou VHS).
 
-### 2. Repaginada do Controle Remoto (`/controle`)
+### 2. Modal de Guia de Programação (EPG 24h — Atalho `G`) & Modo Cinema / Fullscreen CRT
+- **Guia EPG em Modal (`G`):**
+  - Substitui a ideia antiga de um canal separado de guia por um modal completo e rápido com abas por emissora, barra de progresso do programa `NO AR AGORA` (`Passaram / Restam`), botão `▶ Sintonizar` e projeção das próximas horas usando sorteio determinístico por dia/turno (`MANHA`, `TARDE`, `NOITE`, `MADRUGADA`).
+  - **Horários exatos sem poluição visual:** os intervalos comerciais entram no cálculo matemático dos horários, mas ficam ocultos da listagem visual de programas.
+  - **Crédito discreto à fonte:** link discreto para o vídeo/canal de arquivo original do YouTube dentro do Guia/info, sem poluir a tela principal da TV.
+- **Modo Cinema / Teatro & Fullscreen com Filtro CRT:**
+  - Toggle rápido (`Modo TV ↔ Modo Cinema`) que oculta o gabinete/moldura expandindo a área útil `16:9`, mantendo scanlines/vinheta CRT e o OSD retrô ativos — inclusive dentro do **Fullscreen real** (aplicando `requestFullscreen` no container da tela com `.crt-overlay` interno, e não apenas no `<iframe>`).
+
+### 3. Repaginada do Controle Remoto (`/controle`)
 - **Modernização visual e novos controles no celular (`/controle`):**
-  - Adicionar botões `◄◄` (`REW`) e `►►` (`FF`) e acesso rápido à **`Sessão Especial`**.
-  - Mini-guia no celular mostrando o que está passando em cada emissora antes de zapear.
+  - Adicionar botões `◄◄` (`REW`) e `►►` (`FF`), acesso rápido à **`Sessão Especial`** e integração com o **Mini-Guia EPG** mostrando o que está passando em cada emissora antes de zapear.
 
-### 3. Skin "TV Canguru" (TV + Videocassete Embutido) & Entrada Especial VHS
+### 4. Skin "TV Canguru" (TV + Videocassete Embutido) & Estante VHS da Sala (Canal 99)
 - **Nova skin/moldura diegética inspirada nas TVs Canguru anos 90 (TV + VCR):**
   - Adicionar os botões físicos **`REW`**, **`FF`** e acesso à **`Sessão Especial`** (com LED indicador aceso quando ativa) na parte inferior da moldura da TV.
-  - **Slot de fita VHS interativo:** animação e transição mecânica própria ao clicar/inserir a fita como jeito especial e temático de entrar no **Canal 99 — VHS** (abrindo espaço para evoluir a experiência VHS no futuro).
+- **Estante de Fitas VHS da Sala + Slot Interativo (leve, zero WebGL/3D pesado):**
+  - Experiência própria e leve (CSS/WebP, compatível até com Smart TVs) integrada ao acervo real do **Canal 99 — VHS**: prateleira visual de fitas cassete geradas com as thumbs/títulos dos filmes da biblioteca (com opção de virar a caixa para ver detalhes/duração) e animação mecânica da fita entrando no bocal do VCR da TV Canguru com som de mecanismo e OSD `PLAY ► SP`.
 
 ---
 
 ## 3. Ideias Futuras (Backlog)
 
 - **Dashboard de Estatísticas & Matriz de Cobertura 2D (`/lista`):**
-  - Evoluir e refazer os indicadores atuais de `Dias` e `Horários` da aba `Canais` em um painel analítico completo: heatmap cruzado **`Dia × Turno`** (revelando buracos reais de programação no modo Ao Vivo por emissora), métricas de saúde do acervo, distribuição por tipo/duração e ranking de programas.
+  - Evoluir e refazer os indicadores atuais de `Dias` e `Horários` da aba `Canais` em um painel analítico completo: heatmap cruzado **`Dia × Turno`** (revelando buracos reais de programação no modo Ao Vivo por emissora, inclusive `MADRUGADA` / `FORA DO AR`), métricas de saúde do acervo, distribuição por tipo/duração e ranking de programas.
 - **Grade por Blocos Rígidos + Eventos Sazonais de Calendário:**
   - Grade inspirada no FieldStation42 com blocos de 30min/1h preenchidos automaticamente com vinhetas e comerciais para fechar a hora cheia.
   - **Programação Sazonal Automática:** regras por janela de calendário que destacam ou injetam conteúdos e comerciais temáticos conforme a época do ano (ex.: Natal em Dezembro, Carnaval em Fevereiro, Dia das Crianças/Halloween em Outubro, Copa do Mundo) sem precisar editar a grade manualmente.
 - **Peso de sorteio (`weight`) por vídeo/programa:**
   - Campo numérico opcional `weight` (padrão `1`, ex.: `0.25` a `5`) por vídeo ou herdado do `show_name` com override manual, trocando o `Math.random()` uniforme por sorteio ponderado para equilibrar programas com centenas de episódios vs. especiais raros, comerciais clássicos e vinhetas.
 - **Logo por emissora:**
-  - Upload com redimensionamento leve no navegador (ex.: 64×64 WebP/PNG) para exibir no `/lista/`, no OSD da TV, como marca d'água retrô no canto da tela e no futuro Guide Channel.
-- **Canal Guia de Programação (Guide Channel):**
-  - Canal dedicado (ex.: Canal 03 ou 98) inspirado nos guias de TV a cabo dos anos 90 (e no Guide Channel do FieldStation42), exibindo em tela retrô a grade do que está passando ao vivo em cada emissora com trilha sonora de fundo.
+  - Upload com redimensionamento leve no navegador (ex.: 64×64 WebP/PNG) para exibir no `/lista/`, no OSD da TV, como marca d'água retrô no canto da tela e nas abas do Modal de Guia EPG.
