@@ -5,8 +5,15 @@ const { parseJsonBody } = require('../http/body');
 const { sendJson } = require('../http/response');
 
 function registerReviewRoutes(router, { reviewService }) {
-  router.add('GET', '/api/review', ({ req, res }) => {
+  router.add('GET', '/api/review', ({ req, res, url }) => {
+    if (url.searchParams.has('page') || url.searchParams.get('paginated') === '1') {
+      return sendJson(res, 200, reviewService.queryQueue(url.searchParams), req);
+    }
     return sendJson(res, 200, reviewService.getQueues(), req);
+  });
+
+  router.add('GET', '/api/review/ids', ({ req, res, url }) => {
+    return sendJson(res, 200, reviewService.queryQueueIds(url.searchParams), req);
   });
 
   router.add('POST', '/api/review/import', async ({ req, res }) => {

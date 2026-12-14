@@ -25,16 +25,16 @@ O objetivo deste ciclo é modularizar os três monólitos atuais (`servidor/serv
   - Movimentação entre canais sem descarte silencioso, renomeação de canal em cascata completa (grade, fontes, regras, revisão e ignorados) e escolha interativa na exclusão de canal (`Mover para UNKNOWN` vs `Excluir vídeos`).
   - Compressão `brotli`/`gzip`, `ETag` e `/healthz` real integrado ao `HEALTHCHECK` do Docker.
 
-### Fase 2 — Gerenciador `/lista` Modular & Performance (`lista/`)
-- **Migração para ES Modules Nativos:**
-  - Fatiar `lista/app.js` (~2.240 linhas) e scripts auxiliares em módulos com responsabilidades claras: `api.js`, `state.js`, `utils/dom.js`, `tabs/config.js`, `tabs/canais.js`, `tabs/grade.js`, `tabs/fontes.js`, `tabs/revisao.js` e `tabs/buscar.js`.
-  - Eliminar o acoplamento global implícito via `window.TV90_MGR` / `window.TV90_FONTES`.
+### ✅ Fase 2 — Gerenciador `/lista` Modular & Performance (`lista/`) — *Concluída*
+- **Migração para ES Modules Nativos (`lista/main.js`):**
+  - Scripts legados (`app.js`, `fontes.js`, `buscar.js`, `config.js`) substituídos por módulos limpos em `core/` (`api.js`, `state.js`), `utils/` (`dom.js`, `filters.js`, `table.js`), `modals/` (`commonModals.js`, `importModal.js`) e `tabs/` (`config.js`, `canais.js`, `grade.js`, `fontes.js`, `revisao.js`, `buscar.js`).
+  - Eliminado 100% do acoplamento global implícito via `window.TV90_*` com comunicação via EventBus em `core/state.js`.
 - **Consolidação Visual e de CSS (`lista/style.css`):**
-  - Auditar e unificar classes de pills, badges, barras de filtro, botões de ação, modais e células de tabela entre todas as abas (`Config`, `Canais`, `Grade`, `Fontes`, `Revisão` e `Buscar`), eliminando duplicações.
+  - CSS auditado e reduzido de ~2.007 para ~812 linhas unificando tokens, inputs, pills, badges, barras de filtro, botões, modais e sticky columns (incluindo correções de `.yt-chan-link` hover, `#searchTable` sticky e 12 colunas em `#canaisTable`).
 - **Performance de UI & Escala:**
-  - Eliminar o redraw completo da tabela ao clicar em checkboxes de seleção.
-  - Pré-indexar strings normalizadas (ignorando acentos) + proteção contra ReDoS no filtro Regex e busca com `Map` ($O(1)$).
-  - Paginação e filtragem no backend para `/api/review` (evitando trafegar e renderizar dezenas de milhares de itens de uma vez).
+  - Seleção de checkboxes em $O(1)$ (`syncSelectionUI`) sem destruir/redesenhar o `tbody` nas 4 tabelas.
+  - Índice `Map` (`itemsByKey`), pré-indexação `_search` ignorando acentos (no texto livre e no modo Regex) e proteção anti-ReDoS com testes automatizados em `node:test`.
+  - Paginação, filtragem, ordenação, `facets` e `/api/review/ids` no backend para `/api/review`, com auto-save das edições inline e `reviewCounts` leves em `/api/fontes`.
 
 ### Fase 3 — Player Modular, Higienização & Correções de Transmissão (`index.html`)
 - **Higienização e Desacoplamento de Assets (~25.7k linhas):**
