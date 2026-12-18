@@ -1,5 +1,5 @@
 import { apiDelete, apiPatch } from '../core/api.js';
-import { getItemByKey, state } from '../core/state.js';
+import { findCatalogProgram, getAllProgramNames, getItemByKey, state } from '../core/state.js';
 import { $, attachAutocomplete, esc, hideAc } from '../utils/dom.js';
 
 let customConfirmFn = null;
@@ -231,17 +231,66 @@ function readPreviewRevPayload(baseItem) {
 }
 
 export function initCommonModals({ onRefreshCatalog, onPollDeadCheck }) {
-  attachAutocomplete($('editShow'), () => state.programas, (val) => {
+  function updateEditCatalogHint() {
+    const box = $('editCatalogHint');
+    if (!box) return;
+    const showName = $('editShow').value.trim();
+    const canal = $('editCanal') ? $('editCanal').value : '';
+    const match = findCatalogProgram(showName, canal);
+    if (!match) {
+      box.hidden = true;
+      box.innerHTML = '';
+      return;
+    }
+    const hrsTxt = (match.horarios && match.horarios.length) ? match.horarios.join(', ') : '—';
+    const meta = [match.emissora, match.tipo || 'sem tipo', match.dia, hrsTxt, match.kids ? 'Kids' : ''].filter(Boolean).join(' · ');
+    box.hidden = false;
+    box.innerHTML = `<span>Catálogo: <strong>${esc(meta)}</strong></span>` +
+      `<button type="button" class="btn btn-sec btn-xs btn-apply-catalog">Aplicar padrão</button>`;
+    const btn = box.querySelector('.btn-apply-catalog');
+    if (btn) {
+      btn.onclick = () => {
+        if ($('editCanal') && match.emissora) {
+          $('editCanal').value = match.emissora;
+          $('editCanal').classList.remove('is-keep');
+        }
+        if ($('editDia') && match.dia && match.dia !== 'UNKNOWN') {
+          $('editDia').value = match.dia;
+          $('editDia').classList.remove('is-keep');
+        }
+        if ($('editTipo') && match.tipo) {
+          $('editTipo').value = match.tipo;
+          $('editTipo').classList.remove('is-keep');
+        }
+        if (match.horarios && match.horarios.length) {
+          const hset = new Set(match.horarios);
+          document.querySelectorAll('#editForm .edit-pill[data-field="horario"]').forEach(p => {
+            p.dataset.state = hset.has(p.dataset.value) ? 'yes' : 'no';
+          });
+        }
+        const kidsPill = document.querySelector('#editForm .edit-pill[data-field="kids"]');
+        if (kidsPill) kidsPill.dataset.state = match.kids ? 'yes' : 'no';
+        box.hidden = true;
+      };
+    }
+  }
+
+  attachAutocomplete($('editShow'), () => getAllProgramNames(), (val) => {
     $('editShow').value = val;
     $('editShow').dataset.touched = '1';
     $('editShow').classList.remove('is-keep');
+    updateEditCatalogHint();
   });
 
-  $('editCanal').addEventListener('change', (e) => e.target.classList.toggle('is-keep', !e.target.value));
+  $('editCanal').addEventListener('change', (e) => {
+    e.target.classList.toggle('is-keep', !e.target.value);
+    updateEditCatalogHint();
+  });
   $('editDia').addEventListener('change', (e) => e.target.classList.toggle('is-keep', !e.target.value));
   $('editShow').addEventListener('input', (e) => {
     e.target.dataset.touched = '1';
     e.target.classList.remove('is-keep');
+    updateEditCatalogHint();
   });
 
   $('editForm').addEventListener('click', (e) => {

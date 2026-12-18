@@ -327,21 +327,26 @@ window.TV90_BRAIN_VER = 202;
   } catch (e) {}
 })();
 
+let _staticImg = null;
+let _staticBuf32 = null;
+
 function animateStatic() {
-  if (!staticAnimating) return;
+  if (!staticAnimating || document.hidden) return;
   if (_castBrainNoDraw) return;
-  const w = staticCanvas.width,
-    h = staticCanvas.height;
-  const img = staticCtx.createImageData(w, h);
-  const buf = img.data;
-  for (let i = 0; i < buf.length; i += 4) {
-    const v = (Math.random() * 255) | 0;
-    buf[i] = v;
-    buf[i + 1] = v;
-    buf[i + 2] = v;
-    buf[i + 3] = 255;
+  const w = staticCanvas.width | 0;
+  const h = staticCanvas.height | 0;
+  if (!w || !h) return;
+  if (!_staticImg || _staticImg.width !== w || _staticImg.height !== h) {
+    _staticImg = staticCtx.createImageData(w, h);
+    _staticBuf32 = new Uint32Array(_staticImg.data.buffer);
   }
-  staticCtx.putImageData(img, 0, 0);
+  const buf32 = _staticBuf32;
+  const len = buf32.length;
+  for (let i = 0; i < len; i++) {
+    const v = (Math.random() * 255) | 0;
+    buf32[i] = 0xff000000 | (v << 16) | (v << 8) | v;
+  }
+  staticCtx.putImageData(_staticImg, 0, 0);
   requestAnimationFrame(animateStatic);
 }
 

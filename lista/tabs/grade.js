@@ -308,10 +308,14 @@ export async function fetchCatalog() {
 
 export function initGradeTab() {
   // Eventos cross-tab (Canais / Fontes -> Grade Atual filtrada)
-  on('grade:openWithFilter', ({ canais = [], sources = [], deadOnly = false } = {}) => {
+  on('grade:openWithFilter', ({ canais = [], sources = [], programas = [], deadOnly = false } = {}) => {
+    const toFilterObjs = (arr) => (arr || [])
+      .map(x => (typeof x === 'string' ? { val: x, neg: false } : (x && x.val ? x : (x && x.value ? { val: x.value, neg: !!x.neg } : null))))
+      .filter(x => x && x.val);
     clearGradeFilters();
-    state.filters.canais = canais;
-    state.filters.sources = sources;
+    state.filters.canais = toFilterObjs(canais);
+    state.filters.sources = toFilterObjs(sources);
+    state.filters.programas = toFilterObjs(programas);
     state.filters.deadOnly = !!deadOnly;
     $('searchInput').value = '';
     setSearchErrorUI($('searchInput'), null);

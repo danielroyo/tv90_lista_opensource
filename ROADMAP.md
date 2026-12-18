@@ -77,6 +77,16 @@ O objetivo deste ciclo é modularizar os três monólitos atuais (`servidor/serv
 - **Estante de Fitas VHS da Sala + Slot Interativo (leve, zero WebGL/3D pesado):**
   - Experiência própria e leve (CSS/WebP, compatível até com Smart TVs) integrada ao acervo real do **Canal 99 — VHS**: prateleira visual de fitas cassete geradas com as thumbs/títulos dos filmes da biblioteca (com opção de virar a caixa para ver detalhes/duração) e animação mecânica da fita entrando no bocal do VCR da TV Canguru com som de mecanismo e OSD `PLAY ► SP`.
 
+### 5. PWA Instalável & Navegação D-Pad (Smart TV / Android TV)
+- **App instalável (`manifest.json` + `sw.js`):**
+  - Cachear apenas a casca estática do player (`index.html`, `player/style.css`, `player/js/*`, `player/assets/*`), mantendo `/api/*` e `/ponte/*` sempre em rede (`network-only`) para funcionar como app standalone em Android TV, celular e desktop.
+- **Polimento de navegação D-Pad:**
+  - Padronizar foco visual e navegação por controle remoto (`ArrowUp`/`ArrowDown`/`ArrowLeft`/`ArrowRight`, `Enter`, `Backspace`/`Esc`, `G` para Guia EPG e `F` para Fullscreen) nos menus do player, Sessão Especial e Modal EPG.
+
+### 6. Seletor de Filtros CRT (Presets Visuais)
+- **Evolução do toggle `Filtro retrô` (`no-crt-filter`):**
+  - Substituir o modo único liga/desliga por um seletor leve de presets em CSS/overlay (compatível com Modo Cinema e Fullscreen): **`Limpo`**, **`Scanlines`** (padrão), **`Trinitron / Phosphor Dots`**, **`VHS Tracking`**, **`P&B`** e **`Fósforo Âmbar/Verde`**, respeitando `tv90-hidden` para pausar animações em segundo plano.
+
 ---
 
 ## 3. Ideias Futuras (Backlog)

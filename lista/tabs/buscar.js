@@ -1,5 +1,5 @@
 import { apiPost } from '../core/api.js';
-import { emit, state } from '../core/state.js';
+import { emit, on, state } from '../core/state.js';
 import { $, debounce, esc, normStr, ptCollator } from '../utils/dom.js';
 import { compileSearch, setSearchErrorUI } from '../utils/filters.js';
 import { syncSelectionUI } from '../utils/table.js';
@@ -438,6 +438,13 @@ async function runBulkImport() {
 
 export function initBuscarTab() {
   if (!$('tabBuscar')) return;
+
+  on('buscar:openWithQuery', ({ query = '' } = {}) => {
+    const q = String(query || '').trim();
+    if ($('ytSearchQuery')) $('ytSearchQuery').value = q;
+    emit('tab:switch', 'buscar');
+    if (q) runSearch();
+  });
 
   $('ytSearchForm').addEventListener('submit', (e) => {
     e.preventDefault();

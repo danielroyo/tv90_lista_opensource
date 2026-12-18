@@ -10,7 +10,7 @@ const {
   isAllowedYouTubeUrl
 } = require('../config/constants');
 
-function createFontesService({ listaRepo, fontesRepo, ytdlpService, log }) {
+function createFontesService({ listaRepo, fontesRepo, ytdlpService, programasService, log }) {
   let metaRefreshing = false;
 
   let syncStatus = {
@@ -48,6 +48,7 @@ function createFontesService({ listaRepo, fontesRepo, ytdlpService, log }) {
     };
     const tNorm = normText(title);
     const matchList = [...(src.rules || []), ...(fontesData.globalRules || [])];
+    let matchedRule = false;
     for (const rule of matchList) {
       if (!rule || !rule.keyword) continue;
       if (tNorm.includes(normText(rule.keyword))) {
@@ -55,7 +56,29 @@ function createFontesService({ listaRepo, fontesRepo, ytdlpService, log }) {
         if (rule.show_name) res.show_name = rule.show_name;
         if (typeof rule.kids === 'boolean') res.kids = rule.kids;
         if (typeof rule.musica === 'boolean') res.musica = rule.musica;
+        matchedRule = true;
         break;
+      }
+    }
+    // Fallback inteligente pelo catálogo programas.json (apenas onde não há regra explícita)
+    if (programasService && typeof programasService.matchFromCatalog === 'function') {
+      const cat = programasService.matchFromCatalog(title, {
+        canal: res.canal,
+        showName: res.show_name
+      });
+      if (cat) {
+        if ((!res.canal || res.canal === 'UNKNOWN') && cat.emissora) res.canal = cat.emissora;
+        if (!res.show_name && cat.nome) res.show_name = cat.nome;
+        if (!matchedRule) {
+          if (cat.dia && cat.dia !== 'UNKNOWN' && (!src.dia || src.dia === 'TODOS' || src.dia === 'UNKNOWN')) {
+            res.dia = cat.dia;
+          }
+          if (Array.isArray(cat.horarios) && cat.horarios.length && (!Array.isArray(src.horarios) || !src.horarios.length)) {
+            res.horarios = [...cat.horarios];
+          }
+          if (cat.tipo) res.tipo = cat.tipo;
+          if (cat.kids && !src.kids) res.kids = true;
+        }
       }
     }
     return res;

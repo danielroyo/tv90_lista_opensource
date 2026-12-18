@@ -72,10 +72,6 @@ test('player/js/scheduler.js + effects.js: MADRUGADA, Encerramento, Plantão din
     clearTimeout,
     currentMode: 'AOVIVO',
     DAY_CODES: ['DOM', 'SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SAB'],
-    currentDayCode: (at) => {
-      const d = new Date(at == null ? Date.now() : Number(at));
-      return ['DOM', 'SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SAB'][d.getDay()];
-    },
     CHANNELS: [
       {
         name: 'GLOBO',
@@ -99,9 +95,18 @@ test('player/js/scheduler.js + effects.js: MADRUGADA, Encerramento, Plantão din
     ]
   };
   vm.createContext(sandbox);
-  sandbox.CHANNELS = vm.runInContext('JSON.parse(' + JSON.stringify(JSON.stringify(sandbox.CHANNELS)) + ')', sandbox);
+  vm.runInContext(`
+    function currentDayCode(at) {
+      const d = at instanceof Date ? at : new Date(at == null ? Date.now() : at);
+      return ['DOM', 'SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SAB'][d.getDay()];
+    }
+  `, sandbox);
+  const mockChannelsJson = JSON.stringify(sandbox.CHANNELS);
+  delete sandbox.CHANNELS;
   vm.runInContext(fs.readFileSync(path.join(ROOT, 'player', 'js', 'scheduler.js'), 'utf8'), sandbox);
   vm.runInContext(fs.readFileSync(path.join(ROOT, 'player', 'js', 'effects.js'), 'utf8'), sandbox);
+  vm.runInContext(`CHANNELS.length = 0; CHANNELS.push(...JSON.parse(${JSON.stringify(mockChannelsJson)}));`, sandbox);
+  const vmChannels = vm.runInContext('CHANNELS', sandbox);
 
   // Períodos do dia
   assert.equal(sandbox.currentPeriodCode(new Date(2026, 5, 10, 0, 0)), 'MADRUGADA');
@@ -118,7 +123,7 @@ test('player/js/scheduler.js + effects.js: MADRUGADA, Encerramento, Plantão din
   // Elegibilidade MADRUGADA + exclusão de dead_links, Encerramento e Plantão
   const madru2h = new Date(2026, 5, 10, 2, 0).getTime();
   const manha9h = new Date(2026, 5, 10, 9, 0).getTime();
-  const globo = sandbox.CHANNELS[0].videos;
+  const globo = vmChannels[0].videos;
   assert.equal(sandbox.videoEligible(globo[0], 'AOVIVO', manha9h), true);
   assert.equal(sandbox.videoEligible(globo[0], 'AOVIVO', madru2h), false);
   assert.equal(sandbox.videoEligible(globo[1], 'AOVIVO', madru2h), true);
@@ -128,10 +133,10 @@ test('player/js/scheduler.js + effects.js: MADRUGADA, Encerramento, Plantão din
   assert.equal(sandbox.videoEligible(globo[4], 'AOVIVO', manha9h), false, 'Plantão não entra no sorteio normal');
 
   // hasMadrugadaProgramming, pickEncerramentoVideo e pickPlantaoVideo
-  assert.equal(sandbox.hasMadrugadaProgramming(0, madru2h), true);
-  assert.equal(sandbox.hasMadrugadaProgramming(1, madru2h), false);
+  assert.equal(vm.runInContext(`hasMadrugadaProgramming(0, ${madru2h})`, sandbox), true);
+  assert.equal(vm.runInContext(`hasMadrugadaProgramming(1, ${madru2h})`, sandbox), false);
   assert.equal(sandbox.pickEncerramentoVideo(0).id, 'encGlobo001');
   assert.equal(sandbox.pickEncerramentoVideo(1).id, 'encCult0001');
-  assert.equal(sandbox.pickPlantaoVideo(sandbox.CHANNELS[0]).id, 'plaGlobo001');
-  assert.equal(sandbox.pickPlantaoVideo(sandbox.CHANNELS[1]), null);
+  assert.equal(sandbox.pickPlantaoVideo(vmChannels[0]).id, 'plaGlobo001');
+  assert.equal(sandbox.pickPlantaoVideo(vmChannels[1]), null);
 });

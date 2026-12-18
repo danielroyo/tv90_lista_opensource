@@ -2753,14 +2753,12 @@ function changeChannel(direction, toIdx) {
 
   markRealisticBroadcastChannelArrival(currentChannel, Date.now());
 
-  _trLoadT = setTimeout(() => {
-    if (_mySeq !== _trSeq) return;
-    _trWaitLoad = false;
-    loadCurrentChannel();
-  }, _castBrainNoDraw ? 150 : 280);
+  // Zapping Rápido: dispara o load do vídeo no milissegundo zero por trás da transição visual
+  _trWaitLoad = false;
+  loadCurrentChannel();
 
   const transitionStartedAt = Date.now();
-  const MIN_STATIC_MS = 250;
+  const MIN_STATIC_MS = _castBrainNoDraw ? 180 : 500;
   const MAX_WAIT_MS = 7000;
   let transitionDone = false;
 
@@ -2773,6 +2771,11 @@ function changeChannel(direction, toIdx) {
     showChannelOsd();
     isTransitioning = false;
     _trActive = false;
+    if (typeof preWarmAdjacentChannels === 'function') {
+      setTimeout(() => {
+        if (_mySeq === _trSeq && powered) preWarmAdjacentChannels();
+      }, 350);
+    }
   }
 
   pendingStaticEnd = function() {

@@ -36,6 +36,7 @@
           <a href="/api/lista/export?fmt=json">Grade (JSON)</a>
           <a href="/api/lista/export?fmt=tsv">Grade (TSV)</a>
           <a href="/api/lista/export?fmt=fontes">Fontes (JSON)</a>
+          <a href="/api/programas/export">Programas (JSON)</a>
           <a href="/api/lista/export?fmt=backup">Backup Completo (JSON)</a>
         </div>
       </div>
@@ -47,6 +48,7 @@
   <nav class="tabs-bar" aria-label="Seções do gerenciador">
     <button type="button" class="tab-btn" data-tab="config">Config</button>
     <button type="button" class="tab-btn" data-tab="canais">Canais <span class="tab-badge" id="tabBadgeCanais">0</span></button>
+    <button type="button" class="tab-btn" data-tab="programas">Programas <span class="tab-badge" id="tabBadgeProgramas">0</span></button>
     <button type="button" class="tab-btn active" data-tab="grade">Grade Atual <span class="tab-badge" id="tabBadgeGrade">0</span></button>
     <button type="button" class="tab-btn" data-tab="fontes">Fontes <span class="tab-badge" id="tabBadgeFontes">0</span></button>
     <button type="button" class="tab-btn" data-tab="revisao">Revisão <span class="tab-badge" id="tabBadgeRevisao">0</span></button>
@@ -277,6 +279,124 @@
       </div>
     </section>
   </main>
+
+  <!-- ABA PROGRAMAS (CATÁLOGO) -->
+  <main class="container tab-pane" id="tabProgramas" hidden>
+    <section class="card filter-card">
+      <div class="filter-controls grade-top-toolbar">
+        <div class="grade-toolbar-actions">
+          <button type="button" class="btn btn-sec btn-sm" id="btnSanitizeGrade">Sanear Grade</button>
+          <button type="button" class="btn btn-sec btn-sm" id="btnSanitizeReview">Sanear Revisão</button>
+          <button type="button" class="btn btn-pri btn-sm" id="btnNewPrograma">+ Novo Programa</button>
+        </div>
+      </div>
+
+      <div class="filter-controls grade-filter-bar">
+        <div class="search-wrap search-wrap-rx">
+          <input id="progSearch" type="search" placeholder="Buscar (use -palavra para excluir)...">
+          <button type="button" class="btn-regex-toggle" id="progSearchRegex" title="Usar Expressão Regular (Regex)" aria-pressed="false">.*</button>
+        </div>
+        <select id="progFilterTipo" aria-label="Filtrar por Tipo">
+          <option value="">+ Tipo</option>
+          <option value="__none__">Sem tipo</option>
+          <option value="variedades">Variedades</option>
+          <option value="desenho">Desenho</option>
+          <option value="serie">Série</option>
+          <option value="novela">Novela</option>
+          <option value="musical">Musical</option>
+          <option value="jornal">Jornal</option>
+          <option value="esporte">Esporte</option>
+          <option value="filme">Filme</option>
+          <option value="comercial">Comercial</option>
+          <option value="vinheta">Vinheta</option>
+        </select>
+        <select id="progFilterEmissora" aria-label="Filtrar por Emissora">
+          <option value="">+ Emissora</option>
+        </select>
+        <select id="progFilterDia" aria-label="Filtrar por Dia">
+          <option value="">+ Dia</option>
+          <option value="SEG_A_SEX">SEG_A_SEX</option>
+          <option value="SEG_A_SAB">SEG_A_SAB</option>
+          <option value="TODOS">TODOS</option>
+          <option value="SAB">SAB</option>
+          <option value="DOM">DOM</option>
+          <option value="SAB|DOM">SAB|DOM</option>
+          <option value="SEG">SEG</option>
+          <option value="TER">TER</option>
+          <option value="QUA">QUA</option>
+          <option value="QUI">QUI</option>
+          <option value="SEX">SEX</option>
+          <option value="UNKNOWN">UNKNOWN</option>
+        </select>
+        <select id="progFilterHorario" aria-label="Filtrar por Horário">
+          <option value="">+ Horário</option>
+          <option value="MANHA">Manhã</option>
+          <option value="TARDE">Tarde</option>
+          <option value="NOITE">Noite</option>
+          <option value="MADRUGADA">Madrugada</option>
+          <option value="NONE">Sem horário</option>
+        </select>
+        <select id="progFilterKids" aria-label="Filtrar por Flag">
+          <option value="">+ Flag</option>
+          <option value="kids">Kids</option>
+          <option value="musica">Música</option>
+          <option value="no-kids">Sem Kids</option>
+          <option value="no-musica">Sem Música</option>
+        </select>
+      </div>
+
+      <div class="pills-row" id="progPillsRow" hidden>
+        <button type="button" class="btn btn-sec btn-sm" id="btnProgClearFilters" hidden>Limpar filtros</button>
+        <div class="active-pills-list" id="progActivePills"></div>
+      </div>
+    </section>
+
+    <section class="card table-card">
+      <div class="table-wrap">
+        <table id="programasTable">
+          <thead>
+            <tr>
+              <th class="col-check"><input type="checkbox" id="progCheckAll" aria-label="Selecionar página"></th>
+              <th class="sortable" data-sort="nome">Programa <span class="sort-ind"></span></th>
+              <th class="sortable" data-sort="emissora">Emissora <span class="sort-ind"></span></th>
+              <th class="sortable" data-sort="tipo">Tipo <span class="sort-ind"></span></th>
+              <th class="sortable" data-sort="dia">Dia <span class="sort-ind"></span></th>
+              <th class="sortable" data-sort="horarios">Horários <span class="sort-ind"></span></th>
+              <th class="sortable" data-sort="kids">Flags <span class="sort-ind"></span></th>
+              <th class="sortable" data-sort="gradeCount">Na Grade <span class="sort-ind"></span></th>
+              <th class="col-actions">Ações</th>
+            </tr>
+          </thead>
+          <tbody id="programasTbody"></tbody>
+        </table>
+      </div>
+      <div class="pagination-bar">
+        <div class="page-info" id="progCountInfo">0 resultados</div>
+        <div class="page-controls">
+          <label class="page-size-label">
+            Por página:
+            <select id="progPageSize" aria-label="Itens por página">
+              <option value="50">50</option>
+              <option value="100" selected>100</option>
+              <option value="200">200</option>
+              <option value="500">500</option>
+            </select>
+          </label>
+          <button type="button" class="btn btn-sec" id="progPrevPage" title="Página anterior" aria-label="Página anterior">&lt;</button>
+          <span id="progPageInfo">1 / 1</span>
+          <button type="button" class="btn btn-sec" id="progNextPage" title="Próxima página" aria-label="Próxima página">&gt;</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div class="bulk-bar" id="progBulkBar" hidden>
+    <span id="progBulkCount">0 selecionado(s)</span>
+    <div class="bulk-actions">
+      <button type="button" class="btn btn-danger" id="btnProgBulkDelete">Excluir selecionados</button>
+      <button type="button" class="btn btn-sec" id="btnProgBulkClear">Limpar seleção</button>
+    </div>
+  </div>
 
   <!-- ABA 1: GRADE ATUAL -->
   <main class="container tab-pane" id="tabGrade">
@@ -1238,6 +1358,7 @@
           <div class="edit-row">
             <label for="editShow">Programa</label>
             <input id="editShow" type="text" autocomplete="off" placeholder="Nome do programa">
+            <div class="catalog-hint-box" id="editCatalogHint" hidden></div>
           </div>
           <div class="edit-row">
             <label for="editTipo">Tipo de mídia</label>
@@ -1313,6 +1434,119 @@
   </div>
 
   <!-- Modal Confirmação de Exclusão -->
+  <!-- MODAL CRIAR / EDITAR PROGRAMA -->
+  <div class="modal-backdrop" id="programaModal" hidden>
+    <div class="modal" role="dialog" aria-modal="true">
+      <div class="modal-head">
+        <div>
+          <h3 id="progModalTitle">Novo Programa</h3>
+          <div class="modal-sub" id="progModalSub" hidden></div>
+        </div>
+        <button type="button" class="btn-icon" data-close="programaModal">✕</button>
+      </div>
+      <form id="programaForm" class="edit-form">
+        <div class="edit-grid-2">
+          <div class="edit-row">
+            <label for="progModalNome">Programa</label>
+            <input id="progModalNome" type="text" required placeholder="Ex.: Castelo Rá-Tim-Bum">
+          </div>
+          <div class="edit-row">
+            <label for="progModalTipo">Tipo de mídia</label>
+            <select id="progModalTipo">
+              <option value="">— Sem tipo —</option>
+              <option value="variedades">Variedades</option>
+              <option value="desenho">Desenho</option>
+              <option value="serie">Série</option>
+              <option value="novela">Novela</option>
+              <option value="musical">Musical</option>
+              <option value="jornal">Jornal</option>
+              <option value="esporte">Esporte</option>
+              <option value="filme">Filme</option>
+              <option value="comercial">Comercial</option>
+              <option value="vinheta">Vinheta</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="edit-grid-2">
+          <div class="edit-row">
+            <label for="progModalEmissora">Emissora</label>
+            <select id="progModalEmissora" required></select>
+          </div>
+          <div class="edit-row">
+            <label for="progModalDia">Dia</label>
+            <select id="progModalDia">
+              <option value="SEG_A_SEX">SEG_A_SEX</option>
+              <option value="SEG_A_SAB">SEG_A_SAB</option>
+              <option value="TODOS">TODOS</option>
+              <option value="SAB">SAB</option>
+              <option value="DOM">DOM</option>
+              <option value="SAB|DOM">SAB|DOM</option>
+              <option value="SEG">SEG</option>
+              <option value="TER">TER</option>
+              <option value="QUA">QUA</option>
+              <option value="QUI">QUI</option>
+              <option value="SEX">SEX</option>
+              <option value="UNKNOWN">UNKNOWN</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="edit-row">
+          <label>Horários</label>
+          <div class="edit-pills" id="progModalHorarios">
+            <button type="button" class="edit-pill hr-manha" data-hr="MANHA" data-state="no">Manhã</button>
+            <button type="button" class="edit-pill hr-tarde" data-hr="TARDE" data-state="no">Tarde</button>
+            <button type="button" class="edit-pill hr-noite" data-hr="NOITE" data-state="no">Noite</button>
+            <button type="button" class="edit-pill hr-madrugada" data-hr="MADRUGADA" data-state="no">Madrugada</button>
+          </div>
+        </div>
+
+        <div class="edit-row">
+          <label>Flags</label>
+          <div class="edit-pills" id="progModalFlags">
+            <button type="button" class="edit-pill pill-kids" id="progModalKids" data-flag="kids" data-state="no">É Kids</button>
+            <button type="button" class="edit-pill pill-musica" id="progModalMusica" data-flag="musica" data-state="no">É Música</button>
+          </div>
+        </div>
+
+        <div class="edit-row sync-box" id="progModalSyncWrap" hidden>
+          <label class="inline-chk"><input type="checkbox" id="progModalSyncGrade"> Também aplicar aos <strong id="progModalSyncCount">0</strong> vídeo(s) deste programa na Grade</label>
+          <label class="inline-chk" style="margin-left:18px;font-size:12px;opacity:.85;"><input type="checkbox" id="progModalSyncOverwrite"> Sobrescrever campos já preenchidos</label>
+        </div>
+        <div class="err" id="progModalErr"></div>
+
+        <div class="modal-foot">
+          <button type="button" class="btn btn-sec" data-close="programaModal">Cancelar</button>
+          <button type="submit" class="btn btn-pri">Salvar alterações</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL PREVIEW DE SANEAMENTO -->
+  <div class="modal-backdrop" id="sanitizeModal" hidden>
+    <div class="modal modal-lg" role="dialog" aria-modal="true">
+      <div class="modal-head">
+        <div>
+          <h3 id="sanitizeModalTitle">Sanear pelo Catálogo</h3>
+        </div>
+        <button type="button" class="btn-icon" data-close="sanitizeModal">✕</button>
+      </div>
+      <div class="edit-form">
+        <label class="inline-chk">
+          <input type="checkbox" id="sanitizeOverwrite">
+          Sobrescrever campos já preenchidos que estiverem diferentes do catálogo (desmarcado = preencher apenas vazios / UNKNOWN)
+        </label>
+        <div id="sanitizePreviewBody" style="margin-top:12px;"></div>
+        <div class="modal-foot">
+          <button type="button" class="btn btn-sec" data-close="sanitizeModal">Cancelar</button>
+          <button type="button" class="btn btn-pri" id="btnRunSanitize" disabled>Aplicar Saneamento</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div class="modal-backdrop" id="deleteModal" hidden>
     <div class="modal modal-sm" role="dialog" aria-modal="true">
       <div class="modal-head">

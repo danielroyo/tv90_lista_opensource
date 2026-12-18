@@ -159,7 +159,8 @@ function createListaService({
   ytdlpService,
   deadLinksService,
   fontesService,
-  reviewService
+  reviewService,
+  programasService
 }) {
   function getCatalog() {
     const listaData = listaRepo.getData();
@@ -357,7 +358,8 @@ function createListaService({
         lista: listaData,
         fontes: fontesRepo.getFontes(),
         review: fontesRepo.getReview(),
-        ignored: fontesRepo.getIgnored()
+        ignored: fontesRepo.getIgnored(),
+        programas: programasService ? programasService.exportRaw() : []
       };
       return {
         filename: 'tv90_backup_completo.json',
@@ -542,6 +544,10 @@ function createListaService({
       }, { review: modeFor('review'), ignored: modeFor('ignored') });
       summary.reviewAdded = ri.reviewAdded;
       summary.ignoredAdded = ri.ignoredAdded;
+      if (parts.programas !== false && Array.isArray(parsed.programas) && programasService) {
+        await programasService.replaceAll(parsed.programas);
+        summary.programasRestored = parsed.programas.length;
+      }
       return { ok: true, detected: 'backup', summary };
     }
 
@@ -659,6 +665,22 @@ function createListaService({
         await probeSingle(urls[idx]);
       }
     }));
+
+    if (programasService && typeof programasService.matchFromCatalog === 'function') {
+      for (const entry of entries) {
+        const match = programasService.matchFromCatalog(entry.title || '');
+        if (match) {
+          entry.catalogMatch = {
+            nome: match.nome,
+            emissora: match.emissora,
+            tipo: match.tipo,
+            dia: match.dia,
+            horarios: [...match.horarios],
+            kids: !!match.kids
+          };
+        }
+      }
+    }
 
     return { ok: true, entries, errors };
   }

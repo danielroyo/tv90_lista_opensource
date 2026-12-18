@@ -3,7 +3,7 @@
 const { HttpError } = require('../http/body');
 const { videoDupKey } = require('../config/constants');
 
-function createCanaisService({ listaRepo, fontesRepo, deadLinksService }) {
+function createCanaisService({ listaRepo, fontesRepo, deadLinksService, programasService }) {
   function listChannels() {
     const listaData = listaRepo.getData();
     return (listaData.channels || []).map(ch => ({
@@ -61,13 +61,18 @@ function createCanaisService({ listaRepo, fontesRepo, deadLinksService }) {
       }
     }
 
+    let programasChanged = 0;
+    if (programasService && typeof programasService.renameChannel === 'function') {
+      programasChanged = await programasService.renameChannel(oldName, newName);
+    }
+
     const saves = [];
     if (fontesChanged) saves.push(fontesRepo.saveFontes());
     if (reviewChanged) saves.push(fontesRepo.saveReview());
     if (ignoredChanged) saves.push(fontesRepo.saveIgnored());
     if (saves.length) await Promise.all(saves);
 
-    return { fontes: fontesChanged, review: reviewChanged, ignored: ignoredChanged };
+    return { fontes: fontesChanged, review: reviewChanged, ignored: ignoredChanged, programas: programasChanged };
   }
 
   async function createChannel(payload) {

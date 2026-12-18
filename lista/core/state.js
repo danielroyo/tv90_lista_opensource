@@ -7,6 +7,7 @@ export const state = {
   channels: [],
   showTypes: {},
   programas: [],
+  catalogProgramas: [],
   ytChannels: [],
   filtered: [],
   selected: new Set(),
@@ -80,6 +81,27 @@ export function indexCatalogItems(items) {
 
 export function getItemByKey(key) {
   return state.itemsByKey.get(key) || null;
+}
+
+export function getAllProgramNames() {
+  const set = new Set(state.programas || []);
+  for (const p of (state.catalogProgramas || [])) {
+    if (p && p.nome) set.add(p.nome);
+  }
+  return [...set].sort((a, b) => ptCollator.compare(a, b));
+}
+
+export function findCatalogProgram(showName, canal = '') {
+  const sn = normStr(showName);
+  if (!sn) return null;
+  const cn = normStr(canal);
+  const list = state.catalogProgramas || [];
+  if (cn && cn !== 'unknown' && cn !== 'comercial') {
+    const exact = list.find(p => normStr(p.nome) === sn && normStr(p.emissora) === cn);
+    if (exact) return exact;
+  }
+  const matches = list.filter(p => normStr(p.nome) === sn);
+  return matches.length ? matches[0] : null;
 }
 
 export function clearGradeFilters() {

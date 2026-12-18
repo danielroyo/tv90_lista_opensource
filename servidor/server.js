@@ -9,6 +9,7 @@ const { createConfigRepo } = require('./repositories/configRepo');
 const { createListaRepo } = require('./repositories/listaRepo');
 const { createFontesRepo } = require('./repositories/fontesRepo');
 const { createSalasRepo } = require('./repositories/salasRepo');
+const { createProgramasRepo } = require('./repositories/programasRepo');
 
 const { createYtdlpService } = require('./services/ytdlpService');
 const { createDeadLinksService } = require('./services/deadLinksService');
@@ -17,6 +18,7 @@ const { createFontesService } = require('./services/fontesService');
 const { createReviewService } = require('./services/reviewService');
 const { createSearchService } = require('./services/searchService');
 const { createListaService } = require('./services/listaService');
+const { createProgramasService } = require('./services/programasService');
 
 const { registerHealthRoutes } = require('./routes/healthRoutes');
 const { registerConfigRoutes } = require('./routes/configRoutes');
@@ -26,6 +28,7 @@ const { registerFontesRoutes } = require('./routes/fontesRoutes');
 const { registerReviewRoutes } = require('./routes/reviewRoutes');
 const { registerSearchRoutes } = require('./routes/searchRoutes');
 const { registerPonteRoutes } = require('./routes/ponteRoutes');
+const { registerProgramasRoutes } = require('./routes/programasRoutes');
 const { registerStaticRoutes } = require('./routes/staticRoutes');
 const { attachPonteWebSocket } = require('./websocket/ponteHub');
 
@@ -48,11 +51,14 @@ function createApp(opts = {}) {
   const listaRepo = createListaRepo({ listFile, siteDir, store, log });
   const fontesRepo = createFontesRepo({ dataDir, store });
   const salasRepo = createSalasRepo({ dataFile, store, log });
+  const programasFile = opts.programasFile || path.join(dataDir, 'programas.json');
+  const programasRepo = createProgramasRepo({ programasFile, store });
 
   const ytdlpService = createYtdlpService({ deps: opts.deps || {} });
   const deadLinksService = createDeadLinksService({ listaRepo, fontesRepo, ytdlpService, log });
-  const canaisService = createCanaisService({ listaRepo, fontesRepo, deadLinksService });
-  const fontesService = createFontesService({ listaRepo, fontesRepo, ytdlpService, log });
+  const programasService = createProgramasService({ programasRepo, listaRepo, fontesRepo });
+  const canaisService = createCanaisService({ listaRepo, fontesRepo, deadLinksService, programasService });
+  const fontesService = createFontesService({ listaRepo, fontesRepo, ytdlpService, programasService, log });
 
   let listaService = null;
   const reviewService = createReviewService({
@@ -68,13 +74,15 @@ function createApp(opts = {}) {
     ytdlpService,
     deadLinksService,
     fontesService,
-    reviewService
+    reviewService,
+    programasService
   });
 
   const router = createRouter({ log });
   registerHealthRoutes(router, { listaRepo });
   registerConfigRoutes(router, { configRepo });
   registerCanaisRoutes(router, { canaisService });
+  registerProgramasRoutes(router, { programasService });
   registerListaRoutes(router, { listaService, deadLinksService });
   registerFontesRoutes(router, { fontesService });
   registerReviewRoutes(router, { reviewService });
