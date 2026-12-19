@@ -1166,7 +1166,9 @@ function tuneToChannelNumber(num) {
     tuneToEgg();
     return;
   }
-  const idx = CHANNELS.findIndex(c => c.number === num && !c.hidden);
+  const idx = CHANNELS.findIndex(c => c && !c.hidden &&
+    (typeof hasChannelNumber === 'function' ? hasChannelNumber(c) : (c.number != null && c.number !== '' && Number.isFinite(Number(c.number)))) &&
+    Number(c.number) === Number(num));
   if (idx < 0) return;
   if (onEgg()) {
     if (isPoolMode()) {
@@ -1186,10 +1188,7 @@ function tuneToChannelNumber(num) {
     return;
   }
   if (idx === currentChannel) return;
-  let delta = idx - currentChannel;
-  if (delta > CH_REAL / 2) delta -= CH_REAL;
-  if (delta < -CH_REAL / 2) delta += CH_REAL;
-  changeChannel(delta);
+  changeChannel(0, idx);
 }
 
 function tuneToC90() {
@@ -1640,25 +1639,6 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
-let lastWheelTime = 0;
-document.addEventListener('wheel', (e) => {
-  if (!powered) return;
-  if (document.querySelector('.info-modal-backdrop.show')) return;
-  if (e.target.closest('.menu-overlay')) return;
-  const now = Date.now();
-  if (now - lastWheelTime < 80) return;
-  lastWheelTime = now;
-  if (e.deltaY < 0) {
-    e.preventDefault();
-    changeVolume(+1);
-  } else if (e.deltaY > 0) {
-    e.preventDefault();
-    changeVolume(-1);
-  }
-}, {
-  passive: false
-});
-
 function toggleCrtFilter() {
   document.body.classList.toggle('no-crt-filter');
   const isOff = document.body.classList.contains('no-crt-filter');
@@ -1735,6 +1715,7 @@ function setMode(mode) {
   }
   currentMode = mode;
   modoRotulo();
+  if (typeof window.syncTopNavActive === 'function') window.syncTopNavActive();
   if (mode === 'AOVIVO') {
     if (powered && typeof tryActivateLateNightSession === 'function') tryActivateLateNightSession();
   } else if (lateNightSession.active) {
@@ -3109,18 +3090,33 @@ function saveAchProgress() {}
     if (tv) document.body.classList.toggle('tv-powered', !tv.classList.contains('off'));
   }
 
+  function isCurrentChVhs(ch) {
+    if (typeof isVhsChannel === 'function') return isVhsChannel(ch);
+    return !!(ch && (String(ch.name || '').toUpperCase() === 'VHS' || Number(ch.number) === 99 || ch.agregadorTipo === 'filme'));
+  }
+
+  function findFirstRegularChannelIdx() {
+    if (typeof CHANNELS === 'undefined' || !Array.isArray(CHANNELS)) return 0;
+    const idx = CHANNELS.findIndex(c => c && !c.hidden && !isCurrentChVhs(c) &&
+      (typeof hasChannelNumber === 'function' ? hasChannelNumber(c) : (c.number != null && c.number !== '' && Number.isFinite(Number(c.number)))));
+    return idx >= 0 ? idx : 0;
+  }
+
   function syncTopNavActive() {
     const isCinema = document.body.classList.contains('cinema-mode');
     const ch = (typeof CHANNELS !== 'undefined' && typeof currentChannel !== 'undefined') ? CHANNELS[currentChannel] : null;
-    const isVhs = !!(ch && (String(ch.name || '').toUpperCase() === 'VHS' || Number(ch.number) === 99));
+    const isVhs = isCurrentChVhs(ch);
+    const isEsp = typeof _especialState !== 'undefined' && !!_especialState;
+    const isLiveMode = typeof currentMode !== 'undefined' && currentMode === 'AOVIVO';
     document.getElementById('navBtnCinema')?.classList.toggle('active', isCinema);
     document.getElementById('navBtnVhs')?.classList.toggle('active', !isCinema && isVhs);
-    document.getElementById('navBtnLive')?.classList.toggle('active', !isCinema && !isVhs);
+    document.getElementById('navBtnLive')?.classList.toggle('active', !isCinema && !isVhs && !isEsp && isLiveMode);
   }
+  window.syncTopNavActive = syncTopNavActive;
 
   function tuneToVhsChannel() {
     if (typeof CHANNELS === 'undefined' || !Array.isArray(CHANNELS)) return;
-    const idx = CHANNELS.findIndex(c => c && (String(c.name || '').toUpperCase() === 'VHS' || Number(c.number) === 99));
+    const idx = CHANNELS.findIndex(c => isCurrentChVhs(c));
     if (idx < 0) {
       if (typeof showModeOsd === 'function') showModeOsd('CANAL VHS NÃO ENCONTRADO');
       return;
@@ -3128,7 +3124,22 @@ function saveAchProgress() {}
     if (typeof powered !== 'undefined' && !powered && typeof togglePower === 'function') {
       togglePower();
     }
+    const curCh = CHANNELS[currentChannel];
+    if (curCh && !isCurrentChVhs(curCh) && typeof lastRegularChannelIdx !== 'undefined' &&
+        (typeof hasChannelNumber === 'function' ? hasChannelNumber(curCh) : (curCh.number != null && curCh.number !== ''))) {
+      lastRegularChannelIdx = currentChannel;
+    }
     if (typeof changeChannel === 'function') changeChannel(0, idx);
+    syncTopNavActive();
+  }
+
+  function exitVhsToLastChannel() {
+    const fallback = findFirstRegularChannelIdx();
+    const target = (typeof lastRegularChannelIdx === 'number' && lastRegularChannelIdx >= 0 &&
+      typeof CHANNELS !== 'undefined' && CHANNELS[lastRegularChannelIdx] && !isCurrentChVhs(CHANNELS[lastRegularChannelIdx]))
+      ? lastRegularChannelIdx
+      : fallback;
+    if (typeof changeChannel === 'function') changeChannel(0, target);
     syncTopNavActive();
   }
 
@@ -3191,12 +3202,20 @@ function saveAchProgress() {}
   document.getElementById('navBtnLive')?.addEventListener('click', () => {
     closeBurger();
     if (typeof powered !== 'undefined' && !powered && typeof togglePower === 'function') togglePower();
+    const curCh = (typeof CHANNELS !== 'undefined' && typeof currentChannel !== 'undefined') ? CHANNELS[currentChannel] : null;
+    if (isCurrentChVhs(curCh)) {
+      exitVhsToLastChannel();
+    }
     if (typeof setMode === 'function') setMode('AOVIVO');
     syncTopNavActive();
   });
   document.getElementById('navBtnGuide')?.addEventListener('click', () => {
     closeBurger();
-    if (typeof showModeOsd === 'function') showModeOsd('GUIA EPG · EM BREVE');
+    if (window.TV90 && TV90.guia && typeof TV90.guia.toggleGuiaModal === 'function') {
+      TV90.guia.toggleGuiaModal();
+    } else if (typeof showModeOsd === 'function') {
+      showModeOsd('GUIA · INDISPONÍVEL');
+    }
   });
   document.getElementById('navBtnVhs')?.addEventListener('click', () => {
     closeBurger();
@@ -3212,7 +3231,7 @@ function saveAchProgress() {}
   // Hotspots da sala (sem som de clique)
   document.getElementById('hotspotShelf')?.addEventListener('click', tuneToVhsChannel);
   document.getElementById('hotspotRemote')?.addEventListener('click', () => {
-    window.open('/cast', '_blank', 'noopener');
+    window.open('/tv', '_blank', 'noopener');
   });
 
   // Botões físicos do VCR na TV CCE Canguru (com efeito .pressed + som playClick)
@@ -3241,10 +3260,13 @@ function saveAchProgress() {}
 
   bindVcrButton('btnVcrSlot', tuneToVhsChannel);
   bindVcrButton('btnVcrStop', () => {
-    if (typeof _especialState !== 'undefined' && _especialState && typeof exitEspecialSession === 'function') {
-      exitEspecialSession();
+    if (typeof _especialState !== 'undefined' && _especialState && typeof stopEspecial === 'function') {
+      stopEspecial(false, true);
     } else {
-      tuneToVhsChannel();
+      const curCh = (typeof CHANNELS !== 'undefined' && typeof currentChannel !== 'undefined') ? CHANNELS[currentChannel] : null;
+      if (isCurrentChVhs(curCh)) {
+        exitVhsToLastChannel();
+      }
     }
   });
   bindVcrButton('btnVcrRew', () => {
@@ -3266,14 +3288,27 @@ function saveAchProgress() {}
     if (typeof vcrFastForward === 'function') vcrFastForward();
   });
   bindVcrButton('btnVcrGuia', () => {
-    if (typeof showModeOsd === 'function') showModeOsd('GUIA EPG · EM BREVE');
+    if (window.TV90 && TV90.guia && typeof TV90.guia.toggleGuiaModal === 'function') {
+      TV90.guia.toggleGuiaModal();
+    } else if (typeof showModeOsd === 'function') {
+      showModeOsd('GUIA · INDISPONÍVEL');
+    }
   });
 
-  // Atalho 'T' para Modo Cinema e 'Escape' para sair do Modo Cinema
+  // Atalhos: 'T' Modo Cinema, 'G' Guia, 'F' Fullscreen, 'Escape' sair do Modo Cinema
   document.addEventListener('keydown', (e) => {
     if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.key === 't' || e.key === 'T') {
+    if (window.TV90 && TV90.guia && typeof TV90.guia.isGuiaOpen === 'function' && TV90.guia.isGuiaOpen()) return;
+    if (e.key === 'g' || e.key === 'G') {
+      e.preventDefault();
+      if (window.TV90 && TV90.guia && typeof TV90.guia.toggleGuiaModal === 'function') {
+        TV90.guia.toggleGuiaModal();
+      }
+    } else if (e.key === 'f' || e.key === 'F') {
+      e.preventDefault();
+      if (typeof toggleFullscreen === 'function') toggleFullscreen();
+    } else if (e.key === 't' || e.key === 'T') {
       e.preventDefault();
       window.toggleCinemaMode();
     } else if (e.key === 'Escape' && document.body.classList.contains('cinema-mode')) {

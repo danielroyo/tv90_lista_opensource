@@ -29,7 +29,7 @@ async function main() {
     assert.ok(j.channels >= 1, 'Deve ter pelo menos 1 canal');
   });
 
-  await checkHtml('/', /\/cast\/tv-extra\.js\?v=/);
+  await checkHtml('/', /\/tv\/tv-extra\.js\?v=/);
   await checkHtml('/lista', /<!DOCTYPE html>/i);
   await checkHtml('/qr', /<!DOCTYPE html>/i);
 

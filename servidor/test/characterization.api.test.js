@@ -12,7 +12,21 @@ test('Estáticos principais e geração de /tv90_lista_completa.js com ETag e 30
 
   const home = await ctx.request('/');
   assert.equal(home.status, 200);
-  assert.match(home.text, /\/cast\/tv-extra\.js\?v=/);
+  assert.match(home.text, /\/tv\/tv-extra\.js\?v=/);
+  assert.doesNotMatch(home.text, /["'\s(]\/cast\//);
+
+  const tvRedirect = await ctx.request('/tv');
+  assert.equal(tvRedirect.status, 302);
+  assert.equal(tvRedirect.headers.get('location'), '/?sala&tv=1');
+
+  const manifestRes = await ctx.request('/manifest.json');
+  assert.equal(manifestRes.status, 200);
+  const manifestJson = JSON.parse(manifestRes.text);
+  assert.equal(manifestJson.name, 'TV 90');
+
+  const swRes = await ctx.request('/sw.js');
+  assert.equal(swRes.status, 200);
+  assert.equal(swRes.headers.get('service-worker-allowed'), '/');
 
   const listaHtml = await ctx.request('/lista');
   assert.equal(listaHtml.status, 200);

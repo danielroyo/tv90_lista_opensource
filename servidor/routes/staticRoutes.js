@@ -35,7 +35,7 @@ function registerStaticRoutes(router, { siteDir, listaRepo }) {
     if (st.mtimeMs !== indexCache.mtimeMs || !indexCache.raw) {
       const html = await fsp.readFile(file, 'utf8');
       const vStamp = Math.floor(st.mtimeMs / 1000);
-      const tag = `<script src="/cast/tv-extra.js?v=${vStamp}"></script>\n`;
+      const tag = `<script src="/tv/tv-extra.js?v=${vStamp}"></script>\n`;
       const i = html.lastIndexOf('</body>');
       const injected = i >= 0 ? html.slice(0, i) + tag + html.slice(i) : html + tag;
       const raw = Buffer.from(injected, 'utf8');
@@ -94,22 +94,34 @@ function registerStaticRoutes(router, { siteDir, listaRepo }) {
   router.add('GET', '/', serveIndexHtml);
   router.add('GET', '/index.html', serveIndexHtml);
 
+  router.add('GET', '/manifest.json', ({ req, res }) =>
+    sendStaticFile(res, req, path.join(siteDir, 'manifest.json'), {
+      'Content-Type': 'application/manifest+json; charset=utf-8',
+      'Cache-Control': 'no-cache'
+    })
+  );
+  router.add('GET', '/sw.js', ({ req, res }) =>
+    sendStaticFile(res, req, path.join(siteDir, 'sw.js'), {
+      'Content-Type': 'application/javascript; charset=utf-8',
+      'Cache-Control': 'no-cache',
+      'Service-Worker-Allowed': '/'
+    })
+  );
+
   const serveListaIndex = ({ req, res }) => sendStaticFile(res, req, path.join(siteDir, 'lista', 'index.html'));
   router.add('GET', '/lista', serveListaIndex);
   router.add('GET', '/lista/', serveListaIndex);
 
-  const redirectCastTv = ({ res }) => {
+  const redirectTv = ({ res }) => {
     res.writeHead(302, { Location: '/?sala&tv=1', 'Cache-Control': 'no-store' });
     return res.end();
   };
-  router.add('GET', '/cast', redirectCastTv);
-  router.add('GET', '/cast/', redirectCastTv);
-  router.add('GET', '/cast/index.html', redirectCastTv);
+  router.add('GET', '/tv', redirectTv);
+  router.add('GET', '/tv/', redirectTv);
+  router.add('GET', '/tv/index.html', redirectTv);
 
-  router.add('GET', '/cast/controle.html', ({ req, res }) => sendStaticFile(res, req, path.join(siteDir, 'remote', 'controle.html')));
-  router.add('GET', '/cast/tv-extra.js', ({ req, res }) => sendStaticFile(res, req, path.join(siteDir, 'remote', 'tv-extra.js')));
-  router.add('*', '/cast/relay.php', ({ req, res }) => sendJson(res, 404, { erro: 'use a ponte' }, req));
-  router.add('GET', '/cast/versao.json', ({ req, res }) => sendJson(res, 200, { v: 0 }, req));
+  router.add('GET', '/tv/controle.html', ({ req, res }) => sendStaticFile(res, req, path.join(siteDir, 'remote', 'controle.html')));
+  router.add('GET', '/tv/tv-extra.js', ({ req, res }) => sendStaticFile(res, req, path.join(siteDir, 'remote', 'tv-extra.js')));
   router.add('*', '/stats.php', ({ res }) => { res.writeHead(204); return res.end(); });
 
   const serveQr = ({ req, res }) => sendStaticFile(res, req, path.join(siteDir, 'remote', 'qr.html'));

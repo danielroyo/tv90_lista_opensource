@@ -303,7 +303,7 @@ window.TV90_BRAIN_VER = 202;
       history.replaceState(null, '', location.pathname + limpo + location.hash);
       return;
     }
-    fetch('/cast/versao.json?z=' + Date.now(), {
+    fetch('/tv/versao.json?z=' + Date.now(), {
       cache: 'no-store'
     }).then(function(r) {
       return r.json();

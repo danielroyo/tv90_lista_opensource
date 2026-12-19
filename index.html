@@ -76,7 +76,7 @@ if (/[?&]app=1/.test(location.search) || /TV90App/.test(navigator.userAgent)) do
     try {
       if (!ehTV && semToque && navigator.userAgentData && /android/i.test(navigator.userAgentData.platform || '') && !navigator.userAgentData.mobile) ehTV = true;
     } catch (e2) {}
-    if (ehTV && location.protocol !== 'file:') location.replace('/cast/index.html?modo=tv&z=' + Date.now());
+    if (ehTV && location.protocol !== 'file:') location.replace('/tv/index.html?modo=tv&z=' + Date.now());
   } catch (e) {}
 })();
 if (/[?&]cast(=|&|$)/.test(location.search) && window.top === window) {
@@ -113,6 +113,8 @@ if (/[?&]cast(=|&|$)/.test(location.search) && window.top === window) {
   <link href="./player/assets/favicon.ico" rel="icon" sizes="32x32" type="image/x-icon"/>
   <link href="./player/assets/favicon.ico" rel="shortcut icon" type="image/x-icon"/>
   <link href="./player/assets/apple-touch-icon.png" rel="apple-touch-icon" sizes="180x180"/>
+  <link href="/manifest.json" rel="manifest"/>
+  <meta content="#0b0c10" name="theme-color"/>
   <link href="https://fonts.googleapis.com/" rel="preconnect"/>
   <link crossorigin="" href="https://fonts.gstatic.com/" rel="preconnect"/>
   <link href="https://fonts.googleapis.com/css2?family=VT323&amp;family=Open+Sans:wght@400;600&amp;display=swap" rel="stylesheet"/>
@@ -318,7 +320,7 @@ if (/[?&]cast(=|&|$)/.test(location.search) && window.top === window) {
      VOL
     </div>
     <div class="osd osd-nosignal" id="osdNoSignal">
-     SEM SINAL
+     <span class="nosignal-label">SEM SINAL</span>
     </div>
     <div aria-label="Abrir vídeo no YouTube" class="osd osd-video-title" id="osdVideoTitle" role="button" tabindex="0">
     </div>
@@ -1616,8 +1618,16 @@ if (/[?&]cast(=|&|$)/.test(location.search) && window.top === window) {
   <script src="./player/js/scheduler.js"></script>
   <script src="./player/js/playback.js"></script>
   <script src="./player/js/broadcast.js"></script>
+  <script src="./player/js/guia.js"></script>
   <script src="./player/js/ui.js"></script>
   <script src="./player/js/effects.js"></script>
   <script src="./player/js/integrations.js"></script>
+  <script>
+    if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+      window.addEventListener('load', function() {
+        navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(function() {});
+      });
+    }
+  </script>
  </body>
 </html>

@@ -957,7 +957,7 @@ const SALA_MODE = (function() {
   }));
 
   const PAIR_ON = location.protocol !== 'file:' && !APP && (CAST || !TOUCH) && typeof fetch === 'function' && !/[?&]semqr/.test(location.search);
-  const RELAY = '/cast/relay.php';
+  const RELAY = '/tv/relay.php';
   const PONTE = '/ponte';
   const PONTE_ON = location.protocol !== 'file:' && typeof WebSocket === 'function' && !/[?&]semponte/.test(location.search);
   const PAIR = {
@@ -1288,7 +1288,7 @@ const SALA_MODE = (function() {
         PAIR.since = 0;
         PAIR.lastShown = Date.now();
         PAIR.lastPushed = '';
-        PAIR.url = location.origin + '/cast/controle.html?t=' + j.t;
+        PAIR.url = location.origin + '/tv/controle.html?t=' + j.t;
         PAIR.qr = makeQr(PAIR.url);
         if (typeof menuOpen !== 'undefined' && menuOpen && menuScreen === 'sala-parear') renderMenu();
         if (nova) return pairWs();
@@ -3276,7 +3276,7 @@ document.addEventListener('click', function(e) {
     });
   });
 
-  const CONTROLE = '/cast/controle.html';
+  const CONTROLE = '/tv/controle.html';
   let castCtx = null;
   const tvHelp = () => {
     openPop(castBtn, 'right', `

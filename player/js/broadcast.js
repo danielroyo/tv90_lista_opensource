@@ -115,6 +115,7 @@ function startEspecialShow() {
   };
   showEspecialOsd('► ESPECIAL: ' + label);
   if (curIdx < 0) loadCurrentChannel();
+  if (typeof window.syncTopNavActive === 'function') window.syncTopNavActive();
 }
 
 function startEspecialTipo(tipo) {
@@ -152,6 +153,7 @@ function startEspecialTipo(tipo) {
   };
   showEspecialOsd('► ESPECIAL: ' + label);
   if (curIdx < 0) loadCurrentChannel();
+  if (typeof window.syncTopNavActive === 'function') window.syncTopNavActive();
 }
 
 function startEspecialMaratona(progIdx) {
@@ -182,6 +184,7 @@ function stopEspecial(silent, reloadChannel) {
   if (!silent) showEspecialOsd('■ TV AO VIVO');
   if (typeof scheduleNextCommercial === 'function') scheduleNextCommercial(true);
   if (reloadChannel && powered) loadCurrentChannel();
+  if (typeof window.syncTopNavActive === 'function') window.syncTopNavActive();
 }
 
 function vcrRewind() {
@@ -283,6 +286,7 @@ function commercialsSet(value) {
   if (nextValue === commercials_enabled) return;
   commercials_enabled = nextValue;
   writeBroadcastToggle(COMMERCIALS_ENABLED_KEY, commercials_enabled);
+  if (window.TV90 && TV90.guia && typeof TV90.guia.refresh === 'function') TV90.guia.refresh();
   if (commercials_enabled) {
     scheduleNextCommercial(true);
   } else {
@@ -939,16 +943,9 @@ function loadCurrentChannel() {
     preKill();
     showNoSignal(true);
     try {
-      showStatic(true);
-      if (typeof startStaticSound === 'function') startStaticSound();
       if (typeof showOSD === 'function') showOSD('FORA DO AR · Voltamos às 05:00');
     } catch (e) {}
     videoStartedPlaying = true;
-    if (pendingStaticEnd) {
-      const cb = pendingStaticEnd;
-      pendingStaticEnd = null;
-      cb();
-    }
     return;
   }
 
@@ -978,7 +975,24 @@ function loadCurrentChannel() {
 
   let chosenVideo = null;
   if (!corujaoOverride) {
-    if (state.videoIndex >= 0 && state.videoIndex < ch.videos.length) {
+    // No modo Ao Vivo (canais numerados fora de Especial/VHS/Pool), sincroniza com o Guia determinístico
+    const useGuiaSync = currentMode === 'AOVIVO' && !isPoolMode() &&
+      !(typeof _especialState !== 'undefined' && _especialState) &&
+      hasChannelNumber(ch) && !isVhsChannel(ch) &&
+      window.TV90 && TV90.guia && typeof TV90.guia.getNowPlaying === 'function';
+    if (useGuiaSync) {
+      const guiaNow = TV90.guia.getNowPlaying(currentChannel, Date.now());
+      if (guiaNow && !guiaNow.isOffAir && guiaNow.videoId) {
+        const gIdx = ch.videos.findIndex(v => v && v.id === guiaNow.videoId);
+        if (gIdx >= 0) {
+          chosenVideo = ch.videos[gIdx];
+          state.videoIndex = gIdx;
+          state.startOffset = Math.max(0, guiaNow.offsetSec || 0);
+          state.startWallTime = Date.now();
+        }
+      }
+    }
+    if (!chosenVideo && state.videoIndex >= 0 && state.videoIndex < ch.videos.length) {
       const memoVideo = ch.videos[state.videoIndex];
       if (realisticChannel || videoEligible(memoVideo, currentMode)) {
         chosenVideo = memoVideo;
@@ -2224,8 +2238,20 @@ const osdNoSignalEl = document.getElementById('osdNoSignal');
 let chTimer = null,
   volTimer = null;
 
+let lastRegularChannelIdx = 0;
+
+function hasChannelNumber(ch) {
+  return !!(ch && ch.number != null && ch.number !== '' && Number.isFinite(Number(ch.number)));
+}
+
+function isVhsChannel(ch) {
+  return !!(ch && (String(ch.name || '').toUpperCase() === 'VHS' || Number(ch.number) === 99 || ch.agregadorTipo === 'filme'));
+}
+
 function chLabel(ch) {
-  return (ch.number === 90 || ch.egg) ? ch.name : `${String(ch.number).padStart(2, '0')}  ${ch.name}`;
+  if (!ch) return '';
+  if (!hasChannelNumber(ch) || ch.number === 90 || ch.egg) return String(ch.name || '');
+  return `${String(ch.number).padStart(2, '0')}  ${ch.name}`;
 }
 
 function showChannelOsd(durationMs = 2000) {
@@ -2249,6 +2275,13 @@ function showChannelOsd(durationMs = 2000) {
       osdChannelEl.classList.remove('visible');
       chTimer = null;
     }, durationMs);
+  }
+
+  const isOffAir = !!(osdNoSignalEl && osdNoSignalEl.classList.contains('visible'));
+  if (isOffAir) {
+    if (typeof _currentVideoTitle !== 'undefined') _currentVideoTitle = '';
+    if (typeof hideVideoTitleOsd === 'function') hideVideoTitleOsd();
+    return;
   }
 
   const showTitle = !!(TV90_APP_CONFIG && TV90_APP_CONFIG.geral && TV90_APP_CONFIG.geral.osdMostrarTituloAoTrocarCanal);
@@ -2338,7 +2371,31 @@ function showVolumeOsd() {
 }
 
 function showNoSignal(on) {
-  osdNoSignalEl.classList.toggle('visible', on);
+  const show = !!on;
+  if (osdNoSignalEl) osdNoSignalEl.classList.toggle('visible', show);
+  const playerEl = document.getElementById('player');
+  if (show) {
+    if (typeof _currentVideoTitle !== 'undefined') _currentVideoTitle = '';
+    if (typeof hideVideoTitleOsd === 'function') hideVideoTitleOsd();
+    try {
+      if (typeof sendYTCommand === 'function') {
+        sendYTCommand('stopVideo');
+        sendYTCommand('pauseVideo');
+        sendYTCommand('mute');
+      }
+    } catch (e) {}
+    if (playerEl) {
+      Array.from(playerEl.childNodes).forEach((n) => {
+        try {
+          if (typeof ytDispose === 'function') ytDispose(n);
+          else n.remove();
+        } catch (e) {}
+      });
+      playerEl.style.visibility = 'hidden';
+    }
+  } else {
+    if (playerEl) playerEl.style.visibility = '';
+  }
 }
 
 const clockEl = document.getElementById('clockDisplay');
@@ -2647,6 +2704,14 @@ function changeChannel(direction, toIdx) {
 
   ensureAudio();
   playClick();
+
+  // CH+ e CH- não saem do VHS; apenas Stop/Eject ou troca direta de modo
+  const currentChObj = (typeof CHANNELS !== 'undefined' && Array.isArray(CHANNELS)) ? CHANNELS[currentChannel] : null;
+  if (toIdx == null && isVhsChannel(currentChObj)) {
+    if (typeof showModeOsd === 'function') showModeOsd('VHS · APERTE EJECT PARA SAIR');
+    return;
+  }
+
   if (typeof _especialState !== 'undefined' && _especialState) {
     stopEspecial(false);
   }
@@ -2672,6 +2737,7 @@ function changeChannel(direction, toIdx) {
   }
 
   if (!rezap) {
+    showNoSignal(false);
     showStatic(true);
     startStaticSound();
   }
@@ -2685,6 +2751,9 @@ function changeChannel(direction, toIdx) {
   _preDir = direction < 0 ? -1 : 1;
 
   if (toIdx != null) {
+    if (hasChannelNumber(CHANNELS[currentChannel]) && !isVhsChannel(CHANNELS[currentChannel]) && !onC90() && !onEgg()) {
+      lastRegularChannelIdx = currentChannel;
+    }
     if (toIdx === C90_IDX && !onC90()) c90Ret = onEgg() ? eggRet : currentChannel;
     if (toIdx === EGG_IDX && !onEgg()) eggRet = onC90() ? c90Ret : currentChannel;
     currentChannel = toIdx;
@@ -2722,7 +2791,21 @@ function changeChannel(direction, toIdx) {
       st.startWallTime = Date.now();
     }
   } else {
-    currentChannel = (currentChannel + direction + CH_REAL) % CH_REAL;
+    const step = direction < 0 ? -1 : 1;
+    let nextIdx = currentChannel;
+    let found = false;
+    for (let i = 0; i < CH_REAL; i++) {
+      nextIdx = (nextIdx + step + CH_REAL) % CH_REAL;
+      const cand = CHANNELS[nextIdx];
+      if (cand && hasChannelNumber(cand) && !isVhsChannel(cand) && !cand.hidden) {
+        found = true;
+        break;
+      }
+    }
+    currentChannel = found ? nextIdx : (currentChannel + step + CH_REAL) % CH_REAL;
+    if (hasChannelNumber(CHANNELS[currentChannel]) && !isVhsChannel(CHANNELS[currentChannel])) {
+      lastRegularChannelIdx = currentChannel;
+    }
 
     if (!more_realistic_broadcast && direction > 0 && currentChannel === 0 && prevChannel === CH_REAL - 1 &&
       currentMode !== 'AOVIVO') {
@@ -2755,7 +2838,9 @@ function changeChannel(direction, toIdx) {
 
   // Zapping Rápido: dispara o load do vídeo no milissegundo zero por trás da transição visual
   _trWaitLoad = false;
+  videoStartedPlaying = false;
   loadCurrentChannel();
+  if (typeof window.syncTopNavActive === 'function') window.syncTopNavActive();
 
   const transitionStartedAt = Date.now();
   const MIN_STATIC_MS = _castBrainNoDraw ? 180 : 500;
@@ -2786,6 +2871,10 @@ function changeChannel(direction, toIdx) {
       setTimeout(finishTransition, MIN_STATIC_MS - elapsed);
     }
   };
+
+  if (videoStartedPlaying) {
+    pendingStaticEnd();
+  }
 
   _trMaxT = setTimeout(() => {
     if (!transitionDone) finishTransition();
@@ -3109,3 +3198,55 @@ const UI_ICO = {
   cancel: '<circle cx="12" cy="12" r="9"/><path d="M8.5 8.5l7 7M15.5 8.5l-7 7"/>'
 };
 const uiIco = (k) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${UI_ICO[k] || ''}</svg>`;
+
+// Watchdog Anti-Drift (Ao Vivo): sincroniza com o Guia determinístico se desvio > 12s
+(function initGuiaAntiDriftWatchdog() {
+  const tick = () => {
+    try {
+      if (typeof powered === 'undefined' || !powered) return;
+      if (typeof currentMode === 'undefined' || currentMode !== 'AOVIVO') return;
+      if (typeof _especialState !== 'undefined' && _especialState) return;
+      if (typeof isPoolMode === 'function' && isPoolMode()) return;
+      if (typeof _commercialBreak !== 'undefined' && _commercialBreak) return;
+      if (typeof isTransitioning !== 'undefined' && isTransitioning) return;
+      const ch = (typeof CHANNELS !== 'undefined' && Array.isArray(CHANNELS)) ? CHANNELS[currentChannel] : null;
+      if (!ch || !hasChannelNumber(ch) || isVhsChannel(ch)) return;
+      if (!window.TV90 || !TV90.guia || typeof TV90.guia.getNowPlaying !== 'function') return;
+
+      const guiaNow = TV90.guia.getNowPlaying(currentChannel, Date.now());
+      if (!guiaNow || guiaNow.isOffAir || guiaNow.isCommercialBreak || !guiaNow.videoId) return;
+
+      const st = channelState[currentChannel];
+      const curVid = (st && st.videoIndex >= 0 && ch.videos[st.videoIndex]) ? ch.videos[st.videoIndex] : null;
+      if (!curVid || curVid.id !== guiaNow.videoId) {
+        loadCurrentChannel();
+        return;
+      }
+
+      const nowMs = Date.now();
+      const hasFreshReport = typeof lastReportedCurrentTime === 'number' &&
+        lastReportedCurrentTime >= 0 &&
+        typeof lastReportedCurrentTimeAt === 'number' &&
+        lastReportedCurrentTimeAt > 0 &&
+        nowMs - lastReportedCurrentTimeAt < 15000;
+      const actualSec = hasFreshReport
+        ? lastReportedCurrentTime + (_ytLastState === 1 ? (nowMs - lastReportedCurrentTimeAt) / 1000 : 0)
+        : (typeof currentVideoTimeOf === 'function' ? currentVideoTimeOf(currentChannel, nowMs) : 0);
+      if (Math.abs(actualSec - guiaNow.offsetSec) > 12) {
+        if (typeof sendYTCommand === 'function') sendYTCommand('seekTo', [guiaNow.offsetSec, true]);
+        lastReportedCurrentTime = guiaNow.offsetSec;
+        lastReportedCurrentTimeAt = nowMs;
+        if (st) {
+          st.startOffset = guiaNow.offsetSec;
+          st.startWallTime = nowMs;
+        }
+      }
+    } catch (e) {}
+  };
+
+  if (window.TV90 && window.TV90.TimerRegistry && typeof window.TV90.TimerRegistry.setInterval === 'function') {
+    window.TV90.TimerRegistry.setInterval(tick, 15000);
+  } else {
+    setInterval(tick, 15000);
+  }
+})();

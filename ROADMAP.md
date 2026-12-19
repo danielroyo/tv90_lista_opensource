@@ -54,34 +54,35 @@ O objetivo deste ciclo é modularizar os três monólitos atuais (`servidor/serv
 
 ## 2. Próximas Entregas de Produto (Pós-Base Modular)
 
-### 1. Zapping Rápido, Nova Estática Procedural & Anti-Drift (`Ao Vivo`)
+### ✅ 1. Zapping Rápido, Nova Estática Procedural & Anti-Drift (`Ao Vivo`) — *Concluída*
 - **Disparo imediato + Transição calibrada (`~750–900ms`):** iniciar o `loadVideoById` no milissegundo zero por trás da transição visual e aquecer em background os canais adjacentes (`CH+` e `CH-`) sem vazamento de áudio nem conflito de timers.
 - **Visual de Estática Procedural + Áudios Originais TV90:** renderizar neve/estática procedural viva em `<canvas>` (`Uint32Array`, zero peso de arquivo e zero repetição visual, pausada fora das transições) combinada com os áudios originais encorpados da TV90.
-- **Anti-Drift no Modo `Ao Vivo`:** watchdog suave que corrige desvios (`> 12s`, ex.: aba em background) via `seekTo` apenas na transmissão `Ao Vivo` normal (sem interferir em intervalos comerciais de meio de programa, Sessão Especial ou VHS).
+- **Anti-Drift no Modo `Ao Vivo`:** watchdog suave que corrige desvios (`> 12s`, ex.: aba em background) via `seekTo` sincronizado com o Guia determinístico apenas na transmissão `Ao Vivo` normal (sem interferir em intervalos comerciais de meio de programa, Sessão Especial ou VHS).
 
-### 2. Modal de Guia de Programação (EPG 24h — Atalho `G`) & Modo Cinema / Fullscreen CRT
-- **Guia EPG em Modal (`G`):**
-  - Substitui a ideia antiga de um canal separado de guia por um modal completo e rápido com abas por emissora, barra de progresso do programa `NO AR AGORA` (`Passaram / Restam`), botão `▶ Sintonizar` e projeção das próximas horas usando sorteio determinístico por dia/turno (`MANHA`, `TARDE`, `NOITE`, `MADRUGADA`).
-  - **Horários exatos sem poluição visual:** os intervalos comerciais entram no cálculo matemático dos horários, mas ficam ocultos da listagem visual de programas.
-  - **Crédito discreto à fonte:** link discreto para o vídeo/canal de arquivo original do YouTube dentro do Guia/info, sem poluir a tela principal da TV.
+### ✅ 2. Modal de Guia de Programação (24h — Atalho `G`) & Modo Cinema / Fullscreen CRT — *Concluída*
+- **Guia em Modal (`G`, `player/js/guia.js`):**
+  - Grade determinística por dia/emissora/turno (`MANHA`, `TARDE`, `NOITE`, `MADRUGADA` + `Encerramento`/`FORA DO AR`), com **sorteio equilibrado por programa** (round-robin, máx. 2 seguidos do mesmo programa), incluindo `entreProgramas` e `meioPrograma` no cálculo matemático dos horários (ocultando comerciais/vinhetas/chamadas via `tipo` e `showTypes`).
+  - Modal translúcido escuro com fonte `VT323`, relógio LED âmbar, abas por emissora (apenas canais numerados, com bolinha verde no canal sintonizado), card `NO AR AGORA` fixo com thumbnail / barras SMPTE (`NO AR AGORA` verde / `FORA DO AR` vermelho), botão `▶ Sintonizar` e timeline `A seguir hoje` com pills alinhadas à direita.
 - **Modo Cinema / Teatro & Fullscreen com Filtro CRT:**
-  - Toggle rápido (`Modo TV ↔ Modo Cinema`) que oculta o gabinete/moldura expandindo a área útil `16:9`, mantendo scanlines/vinheta CRT e o OSD retrô ativos — inclusive dentro do **Fullscreen real** (aplicando `requestFullscreen` no container da tela com `.crt-overlay` interno, e não apenas no `<iframe>`).
+  - Toggle rápido (`Modo TV ↔ Modo Cinema`, atalho `T`) e Fullscreen (`F`) mantendo scanlines/vinheta CRT e o OSD retrô ativos (respeitando `no-crt-filter`).
+  - **Rota `/tv` (sem legado `/cast`):** unificada em `staticRoutes.js`, `index.html`, `remote/`, `ui.js` e testes.
+  - **`SEM SINAL` / `FORA DO AR`:** barras verticais coloridas SMPTE, corte real de vídeo/áudio anterior, limpeza do OSD de título e transição rápida (`500ms` de estática + clique).
 
 ### 3. Repaginada do Controle Remoto (`/controle`)
 - **Modernização visual e novos controles no celular (`/controle`):**
-  - Adicionar botões `◄◄` (`REW`) e `►►` (`FF`), acesso rápido à **`Sessão Especial`** e integração com o **Mini-Guia EPG** mostrando o que está passando em cada emissora antes de zapear.
+  - Adicionar botões `◄◄` (`REW`) e `►►` (`FF`), acesso rápido à **`Sessão Especial`** e integração com o **Mini-Guia** mostrando o que está passando em cada emissora antes de zapear.
 
-### 4. Skin "TV Canguru" (TV + Videocassete Embutido) & Estante VHS da Sala (Canal 99)
-- **Nova skin/moldura diegética inspirada nas TVs Canguru anos 90 (TV + VCR):**
-  - Adicionar os botões físicos **`REW`**, **`FF`** e acesso à **`Sessão Especial`** (com LED indicador aceso quando ativa) na parte inferior da moldura da TV.
-- **Estante de Fitas VHS da Sala + Slot Interativo (leve, zero WebGL/3D pesado):**
+### 4. Skin "TV Canguru" *(Concluída)* & Estante VHS da Sala (Canal 99)
+- **✅ Nova skin/moldura diegética inspirada nas TVs Canguru anos 90 (TV + VCR):**
+  - `tv-frame-canguru_v2.webp` + `room-bg.webp`, topbar, botões físicos **`REW`**, **`FF`**, **`Stop/Eject`**, **`Guia`** e acesso ao **`Acervo VHS`** (`CH+`/`CH-` não saem do VHS; `Stop/Eject` volta ao último canal numerado).
+- **Estante de Fitas VHS da Sala + Slot Interativo (pendente, leve, zero WebGL/3D pesado):**
   - Experiência própria e leve (CSS/WebP, compatível até com Smart TVs) integrada ao acervo real do **Canal 99 — VHS**: prateleira visual de fitas cassete geradas com as thumbs/títulos dos filmes da biblioteca (com opção de virar a caixa para ver detalhes/duração) e animação mecânica da fita entrando no bocal do VCR da TV Canguru com som de mecanismo e OSD `PLAY ► SP`.
 
-### 5. PWA Instalável & Navegação D-Pad (Smart TV / Android TV)
+### ✅ 5. PWA Instalável & Navegação D-Pad (Smart TV / Android TV) — *Concluída*
 - **App instalável (`manifest.json` + `sw.js`):**
-  - Cachear apenas a casca estática do player (`index.html`, `player/style.css`, `player/js/*`, `player/assets/*`), mantendo `/api/*` e `/ponte/*` sempre em rede (`network-only`) para funcionar como app standalone em Android TV, celular e desktop.
+  - Cacheia apenas a casca estática do player (`index.html`, `player/style.css`, `player/js/*`, `player/assets/*`), mantendo `/api/*`, `/ponte/*` e `/tv90_lista_completa.js` sempre em rede (`network-only`).
 - **Polimento de navegação D-Pad:**
-  - Padronizar foco visual e navegação por controle remoto (`ArrowUp`/`ArrowDown`/`ArrowLeft`/`ArrowRight`, `Enter`, `Backspace`/`Esc`, `G` para Guia EPG e `F` para Fullscreen) nos menus do player, Sessão Especial e Modal EPG.
+  - Foco visual `.dpad-focus` / `:focus-visible` de alto contraste e navegação por controle remoto (`ArrowUp`/`ArrowDown`/`ArrowLeft`/`ArrowRight`, `Enter`, `Backspace`/`Esc`, `G` para Guia, `T` para Modo Cinema e `F` para Fullscreen) no Modal do Guia e menus do player.
 
 ### 6. Seletor de Filtros CRT (Presets Visuais)
 - **Evolução do toggle `Filtro retrô` (`no-crt-filter`):**
@@ -90,6 +91,9 @@ O objetivo deste ciclo é modularizar os três monólitos atuais (`servidor/serv
 ---
 
 ## 3. Ideias Futuras (Backlog)
+
+- **Banner rápido de Info (`I`):**
+  - Faixa discreta estilo TV a cabo exibindo `Agora: [programa + barra de progresso]` e `A seguir: [próximo programa]`, reaproveitando diretamente o motor do `player/js/guia.js`.
 
 - **Dashboard de Estatísticas & Matriz de Cobertura 2D (`/lista`):**
   - Evoluir e refazer os indicadores atuais de `Dias` e `Horários` da aba `Canais` em um painel analítico completo: heatmap cruzado **`Dia × Turno`** (revelando buracos reais de programação no modo Ao Vivo por emissora, inclusive `MADRUGADA` / `FORA DO AR`), métricas de saúde do acervo, distribuição por tipo/duração e ranking de programas.
