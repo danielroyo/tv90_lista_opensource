@@ -9108,3 +9108,548 @@ body.sala-mode .menu-reset-btn.focused::before {
   padding: .55cqh 1.6cqw;
   font-size: clamp(15px, min(3.3cqw, 4.1cqh), 38px);
 }
+
+/* ===== BARRA SUPERIOR CENTRALIZADA (MESMO ESTILO CRT DO RODAPÉ), SALA, TV CCE & CINEMA ===== */
+body.skin-canguru {
+  background: #06070a !important;
+  overflow: hidden;
+}
+
+.tv90-topbar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 60;
+  height: 52px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(180deg, rgba(16, 28, 42, 0.76), rgba(5, 9, 15, 0.84));
+  border-bottom: 1px solid rgba(102, 204, 255, 0.34);
+  box-shadow:
+    0 0 18px rgba(102, 204, 255, 0.14),
+    0 6px 22px rgba(0, 0, 0, 0.55),
+    inset 0 -1px 0 rgba(102, 204, 255, 0.12);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+.tv90-topbar::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(to bottom,
+      rgba(255, 255, 255, 0.03) 0px, rgba(255, 255, 255, 0.03) 1px,
+      transparent 1px, transparent 3px);
+}
+.tv90-topbar-inner {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 1080px;
+  padding: 0 22px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.tv90-brand { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+.tv90-bars { display: flex; flex-direction: column; gap: 2.5px; width: 18px; }
+.tv90-bars i { display: block; height: 2.5px; border-radius: 1px; }
+.tv90-bars i:nth-child(1) { background: #fff; }
+.tv90-bars i:nth-child(2) { background: #ffd840; }
+.tv90-bars i:nth-child(3) { background: #30ff30; }
+.tv90-bars i:nth-child(4) { background: #30c0ff; }
+.tv90-bars i:nth-child(5) { background: #ff3030; }
+
+.tv90-brand-text { display: flex; flex-direction: column; line-height: 1; }
+.tv90-brand-name {
+  font-family: 'VT323', 'Courier New', monospace;
+  font-size: 26px;
+  letter-spacing: 0.08em;
+  color: #e6f5ff;
+  text-shadow: 0 0 8px rgba(102, 204, 255, 0.35);
+}
+.tv90-brand-sub {
+  font-family: 'VT323', 'Courier New', monospace;
+  font-size: 13px;
+  color: rgba(180, 220, 245, 0.72);
+  letter-spacing: 0.05em;
+}
+
+.tv90-burger {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 36px;
+  border-radius: 9px;
+  background: rgba(102, 204, 255, 0.08);
+  border: 1px solid rgba(102, 204, 255, 0.35);
+  color: #e6f5ff;
+  cursor: pointer;
+}
+.tv90-burger:hover {
+  color: #66e0ff;
+  box-shadow: 0 0 12px rgba(102, 204, 255, 0.28);
+}
+
+.tv90-nav { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
+.tv90-nav-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  padding: 0.28em 0.72em;
+  border-radius: 9px;
+  background: transparent;
+  border: 1px solid transparent;
+  color: #e6f5ff;
+  font-family: 'VT323', 'Courier New', monospace;
+  font-size: 21px;
+  line-height: 1;
+  letter-spacing: 0.05em;
+  cursor: pointer;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: color 160ms ease, background-color 160ms ease,
+    border-color 160ms ease, text-shadow 160ms ease, box-shadow 160ms ease;
+}
+.tv90-nav-btn:hover,
+.tv90-nav-btn.active {
+  color: #66e8ff;
+  background: rgba(102, 204, 255, 0.12);
+  border-color: rgba(102, 204, 255, 0.42);
+  text-shadow: 0 0 9px rgba(102, 224, 255, 0.75);
+  box-shadow: 0 0 12px rgba(102, 204, 255, 0.18), inset 0 0 10px rgba(102, 204, 255, 0.08);
+}
+.tv90-nav-btn:hover .sm-ico,
+.tv90-nav-btn.active .sm-ico {
+  opacity: 1;
+  filter: drop-shadow(0 0 5px rgba(102, 224, 255, 0.75));
+}
+
+/* Cenário Sala Nítida ancorada pela base (mesa/toalhinha sempre firme) */
+.room-stage {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.room-bg {
+  position: absolute;
+  inset: 0;
+  background: url('./assets/room-bg.webp?v=2') center bottom / cover no-repeat;
+  filter: brightness(0.70) contrast(1.03);
+  transition: filter 0.55s ease;
+}
+body.tv-powered .room-bg {
+  filter: brightness(0.36) contrast(1.06);
+}
+
+/* Hotspots invisíveis da sala (apenas cursor: pointer) */
+.room-hotspot {
+  position: absolute;
+  pointer-events: auto;
+  background: transparent;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  outline: none;
+}
+.hotspot-shelf { left: 0%; top: 8%; width: 24%; height: 72%; }
+.hotspot-remote { left: 15%; bottom: 10%; width: 14%; height: 14%; }
+
+/* ===== GEOMETRIA TV CCE CANGURU (pés travados na linha do crochê em qualquer proporção: 16:9, 21:9 3440, tablets, celulares) ===== */
+body.skin-canguru:not(.cinema-mode):not(.fs-mode) #tv {
+  --room-h: max(100dvh, 56.25vw);
+  --tv-feet: calc(var(--room-h) * 0.142);
+  --tv-size: min(92vw, 54vw, calc((100dvh - 70px - var(--tv-feet)) / 0.725));
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--tv-feet) - var(--tv-size) * 0.114);
+  transform: translateX(-50%);
+  z-index: 5;
+  width: var(--tv-size);
+  height: var(--tv-size);
+  aspect-ratio: 1 / 1;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  isolation: isolate;
+}
+body.skin-canguru:not(.cinema-mode):not(.fs-mode) #tvFrame {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.55));
+  z-index: 6;
+}
+body.skin-canguru:not(.cinema-mode):not(.fs-mode) #screen {
+  left: 16.0%;
+  top: 22.1%;
+  width: 68.0%;
+  height: 44.3%;
+  border-radius: 3.2% / 4.6%;
+  z-index: 8;
+  box-shadow:
+    inset 0 0 28px rgba(0, 0, 0, 0.85),
+    inset 0 0 8px rgba(0, 0, 0, 0.65);
+}
+/* TV desligada: exibe o vidro real com reflexo da própria tv-frame-canguru.webp */
+body.skin-canguru:not(.cinema-mode):not(.fs-mode) #tv.off #screen,
+body.skin-canguru:not(.cinema-mode):not(.fs-mode) #tv.off .video-wrap,
+body.skin-canguru:not(.cinema-mode):not(.fs-mode) #tv.off #player,
+body.skin-canguru:not(.cinema-mode):not(.fs-mode) #tv.off .screen-off {
+  background: transparent !important;
+  box-shadow: none !important;
+  opacity: 0 !important;
+}
+body.skin-canguru:not(.cinema-mode):not(.fs-mode) #tv.off #screen {
+  opacity: 1 !important;
+}
+body.skin-canguru:not(.cinema-mode):not(.fs-mode) #tv.off #screen::before,
+body.skin-canguru:not(.cinema-mode):not(.fs-mode) #tv.off #screen::after {
+  opacity: 0 !important;
+}
+
+/* Preenche 100% do vidro do tubo sem faixas pretas finas laterais */
+body.skin-canguru:not(.cinema-mode):not(.fs-mode) #player iframe {
+  width: 118% !important;
+  left: -9% !important;
+}
+
+/* ===== MENUS AZUIS INTERNOS (preenchem melhor o tubo sem borda gigante) ===== */
+body.skin-canguru:not(.cinema-mode):not(.fs-mode) .menu-overlay {
+  padding: 4% 3.5% 3.2%;
+}
+body.skin-canguru #menuOverlay.um {
+  padding: 3.8% 3.5% 3.2%;
+}
+body.skin-canguru:is(.cinema-mode, .fs-mode) #menuOverlay.um {
+  padding: 2.8% 3.8% 2.6%;
+}
+body.skin-canguru #menuOverlay.um .um-panel {
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+  max-width: 100%;
+}
+body.skin-canguru #menuOverlay.um .um-head {
+  margin-bottom: 2.2cqh;
+}
+body.skin-canguru #menuOverlay.um .menu-title {
+  font-size: clamp(14px, 8.8cqh, 88px);
+}
+body.skin-canguru #menuOverlay.um .um-grid {
+  gap: 2.2cqh 1.6cqw;
+}
+body.skin-canguru #menuOverlay.um .um-tile {
+  font-size: clamp(11px, 6.8cqh, 66px);
+  gap: 1.4cqh;
+  padding: 1.6cqh 1.6cqw;
+}
+body.skin-canguru #menuOverlay.um .um-tile .um-ico {
+  width: 14cqh;
+  height: 14cqh;
+}
+body.skin-canguru #menuOverlay.um .um-c2 .um-tile .um-ico {
+  width: 16cqh;
+  height: 16cqh;
+}
+body.skin-canguru #menuOverlay.um .um-back {
+  margin-top: 2.2cqh;
+  padding: .9cqh 6cqw .7cqh;
+  font-size: clamp(12px, 5cqh, 46px);
+}
+body.skin-canguru #menuOverlay.um .lm-list {
+  gap: min(1.4cqh, 1.1cqw);
+}
+body.skin-canguru #menuOverlay.um .menu-item.lm-row {
+  padding: min(1.1cqh, 1cqw) 2.2cqw;
+  font-size: clamp(12px, min(3.2cqw, 4.9cqh), 46px);
+}
+body.skin-canguru #menuOverlay.um[data-screen="geral"] .um-row {
+  min-height: clamp(30px, 7.2cqh, 54px);
+  padding: .55cqh 1.8cqw;
+  font-size: clamp(11px, min(2.65cqw, 3.55cqh), 34px);
+}
+body.skin-canguru #menuOverlay.um:is([data-screen="esp-tipos"], [data-screen="esp-maratona"]) .um-row {
+  min-height: clamp(36px, 8.6cqh, 66px);
+  padding: .7cqh 2cqw;
+  font-size: clamp(14px, min(3.2cqw, 4.5cqh), 42px);
+}
+
+/* Mensagem inicial no centro da tela + dica de canal na altura do logo CCE */
+body.skin-canguru:not(.cinema-mode):not(.fs-mode) .power-hint {
+  left: 50% !important;
+  top: 44% !important;
+  bottom: auto !important;
+  width: auto !important;
+  transform: translate(-50%, -50%) !important;
+  z-index: 15 !important;
+  pointer-events: none;
+}
+body.skin-canguru:not(.cinema-mode):not(.fs-mode) .power-hint .power-hint-arrow {
+  display: none !important;
+}
+body.skin-canguru:not(.cinema-mode):not(.fs-mode) .channel-hint {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  transform: none !important;
+  z-index: 15 !important;
+  pointer-events: none;
+}
+body.skin-canguru:not(.cinema-mode):not(.fs-mode) .channel-hint .power-hint-arrow {
+  display: none !important;
+}
+body.skin-canguru:not(.cinema-mode):not(.fs-mode) .channel-hint-text {
+  top: 69.2% !important;
+  left: 50% !important;
+  transform: translate(-50%, -50%) !important;
+  background: rgba(8, 14, 22, 0.84) !important;
+  padding: 4px 14px !important;
+  border-radius: 8px !important;
+  border: 1px solid rgba(102, 204, 255, 0.35) !important;
+  font-size: clamp(13px, 2.2cqw, 26px) !important;
+  white-space: nowrap;
+}
+
+/* Oculta botão flutuante de compartilhar e controles legados */
+body.skin-canguru #shareBtn,
+body.skin-canguru:not(.cinema-mode):not(.fs-mode) #nogyHit,
+body.skin-canguru:not(.cinema-mode):not(.fs-mode) #canal90Link,
+body.skin-canguru:not(.cinema-mode):not(.fs-mode) #tvColor {
+  display: none !important;
+}
+
+/* Menu inferior idêntico ao estilo CRT do topo */
+body.skin-canguru:not(.cinema-mode) .hint {
+  bottom: 10px;
+  z-index: 25;
+}
+body.skin-canguru .site-menu {
+  background: linear-gradient(180deg, rgba(16, 28, 42, 0.76), rgba(5, 9, 15, 0.84)) !important;
+  border: 1px solid rgba(102, 204, 255, 0.38) !important;
+  backdrop-filter: blur(8px) !important;
+  -webkit-backdrop-filter: blur(8px) !important;
+}
+
+/* LED STANDBY da TV CCE v2 */
+body.skin-canguru #led {
+  left: 27.35%;
+  top: 82.25%;
+  width: 1.35%;
+  height: 1.35%;
+  z-index: 11;
+  background: #d92626;
+  box-shadow: 0 0 6px rgba(255, 50, 50, 0.85);
+}
+body.skin-canguru #tv:not(.off) #led {
+  background: #22ee44;
+  box-shadow: 0 0 8px rgba(50, 255, 80, 0.9);
+}
+
+/* Mapeamento dos 12 botões físicos da TV CCE Canguru v2 */
+body.skin-canguru .btn {
+  z-index: 12;
+  background: transparent;
+  border-radius: 14%;
+  transition: background 70ms ease, box-shadow 70ms ease, transform 60ms ease;
+}
+body.skin-canguru .btn:hover { background: rgba(255, 255, 255, 0.04); }
+body.skin-canguru .btn:active,
+body.skin-canguru .btn.pressed {
+  background: rgba(0, 0, 0, 0.42);
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.85);
+  transform: translateY(1.5px) scale(0.97);
+}
+body.skin-canguru .btn-power    { left: 13.1%; top: 81.1%; width: 6.3%; height: 3.1%; }
+body.skin-canguru .btn-menu     { left: 20.1%; top: 81.1%; width: 4.4%; height: 3.1%; }
+body.skin-canguru .btn-vol-up   { left: 24.3%; top: 72.3%; width: 6.5%; height: 3.6%; }
+body.skin-canguru .btn-vol-down { left: 24.3%; top: 76.7%; width: 6.5%; height: 3.6%; }
+body.skin-canguru .btn-vcr-slot { left: 32.1%; top: 73.0%; width: 33.8%; height: 5.5%; border-radius: 2%; }
+body.skin-canguru .btn-vcr-stop { left: 33.1%; top: 81.0%; width: 6.0%; height: 3.8%; }
+body.skin-canguru .btn-vcr-rew  { left: 39.2%; top: 81.0%; width: 5.8%; height: 3.8%; }
+body.skin-canguru .btn-vcr-play { left: 45.1%; top: 81.0%; width: 7.9%; height: 3.8%; }
+body.skin-canguru .btn-vcr-ff   { left: 53.1%; top: 81.0%; width: 5.9%; height: 3.8%; }
+body.skin-canguru .btn-vcr-guia { left: 59.1%; top: 81.0%; width: 5.8%; height: 3.8%; }
+body.skin-canguru .btn-ch-up    { left: 67.4%; top: 72.3%; width: 7.8%; height: 3.6%; }
+body.skin-canguru .btn-ch-down  { left: 67.4%; top: 76.7%; width: 7.8%; height: 3.6%; }
+
+body.debug-hotspots .btn {
+  outline: 1px dashed rgba(48, 255, 120, 0.85);
+  background: rgba(48, 255, 120, 0.14);
+}
+
+/* ===== MODO CINEMA (QUASE FULLSCREEN + CH-/CH+/X CENTRALIZADOS + AUTO-HIDE 3s) ===== */
+.cinema-exit-btn {
+  display: none;
+  position: fixed;
+  top: 18px;
+  right: 20px;
+  z-index: 80;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 1px solid rgba(102, 204, 255, 0.42);
+  background: linear-gradient(180deg, rgba(16, 28, 42, 0.78), rgba(5, 9, 15, 0.86));
+  color: #e6f5ff;
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+  transition: opacity 0.3s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+.cinema-exit-btn:hover {
+  color: #66e8ff;
+  box-shadow: 0 0 14px rgba(102, 204, 255, 0.35);
+}
+
+body.cinema-mode .tv90-topbar,
+body.fs-mode .tv90-topbar,
+body.cinema-mode .room-stage,
+body.cinema-mode #tvFrame,
+body.cinema-mode #antRig,
+body.cinema-mode #led,
+body.cinema-mode .btn,
+body.cinema-mode #hint,
+body.cinema-mode #tvColor {
+  display: none !important;
+}
+body.cinema-mode { background: #000 !important; }
+body.cinema-mode #tv {
+  position: relative !important;
+  left: auto !important;
+  bottom: auto !important;
+  transform: none !important;
+  width: min(96vw, calc(92dvh * 16 / 9)) !important;
+  height: min(92dvh, calc(96vw * 9 / 16)) !important;
+  max-width: none !important;
+  max-height: none !important;
+  aspect-ratio: 16 / 9 !important;
+  margin: 0 !important;
+}
+body.cinema-mode #screen {
+  position: relative !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  border-radius: 8px !important;
+  box-shadow: 0 0 60px rgba(0, 0, 0, 0.9), 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+body.cinema-mode #player iframe {
+  width: 100% !important;
+  left: 0 !important;
+}
+body.cinema-mode .cinema-exit-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+body.cinema-mode .fs-ch-btn {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 0 !important;
+  width: 68px !important;
+  height: 44px !important;
+  border-radius: 10px !important;
+  font-family: 'VT323', 'Courier New', monospace !important;
+  font-size: 24px !important;
+  letter-spacing: 0.06em !important;
+  color: #e6f5ff !important;
+  background: linear-gradient(180deg, rgba(16, 28, 42, 0.78), rgba(5, 9, 15, 0.86)) !important;
+  border: 1px solid rgba(102, 204, 255, 0.42) !important;
+  backdrop-filter: blur(8px);
+  opacity: 0.85;
+  pointer-events: auto !important;
+  z-index: 80;
+  transition: opacity 0.3s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+body.cinema-mode .fs-ch-btn:hover {
+  opacity: 1;
+  color: #66e8ff !important;
+  text-shadow: 0 0 8px rgba(102, 224, 255, 0.75);
+  box-shadow: 0 0 14px rgba(102, 204, 255, 0.35);
+}
+body.cinema-mode.cinema-idle .cinema-exit-btn,
+body.cinema-mode.cinema-idle .fs-ch-btn {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+/* Fullscreen real preservando CRT & OSD */
+#screen:fullscreen,
+#screen:-webkit-full-screen {
+  width: 100vw !important;
+  height: 100vh !important;
+  inset: 0 !important;
+  border-radius: 0 !important;
+  background: #000 !important;
+}
+
+/* ===== RESPONSIVO: CELULARES (iPhone / S25) E TABLETS (iPad / Tab S9) ===== */
+/* Tablets Portrait (iPad / Tab S9) e janelas verticais médias */
+@media (orientation: portrait) and (min-width: 761px) {
+  body.skin-canguru:not(.cinema-mode):not(.fs-mode) #tv {
+    --tv-size: min(104vw, calc((100dvh - 76px - var(--tv-feet)) / 0.725));
+  }
+}
+
+/* Celulares e janelas estreitas (<= 760px): menu sanduíche + TV apoiada na mesma linha do crochê */
+@media (max-width: 760px) {
+  .room-hotspot { display: none; }
+  .tv90-topbar-inner { padding: 0 14px; }
+  .tv90-burger { display: inline-flex; }
+  .tv90-nav {
+    display: none;
+    position: fixed;
+    top: 58px;
+    right: 12px;
+    left: 12px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+    padding: 8px;
+    border-radius: 12px;
+    background: linear-gradient(180deg, rgba(16, 28, 42, 0.94), rgba(5, 9, 15, 0.96));
+    border: 1px solid rgba(102, 204, 255, 0.38);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.7), 0 0 18px rgba(102, 204, 255, 0.16);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    z-index: 70;
+  }
+  .tv90-nav.open { display: flex; }
+  .tv90-nav-btn { justify-content: flex-start; padding: 10px 14px; font-size: 22px; }
+  body.skin-canguru:not(.cinema-mode):not(.fs-mode) #tv {
+    --tv-size: min(122vw, calc((100dvh - 76px - var(--tv-feet)) / 0.725));
+  }
+  body.skin-canguru:not(.cinema-mode) .hint {
+    bottom: 8px;
+  }
+}
+
+/* Celulares Portrait médios (600px–760px, ex.: 757x1058) */
+@media (orientation: portrait) and (min-width: 600px) and (max-width: 760px) {
+  body.skin-canguru:not(.cinema-mode):not(.fs-mode) #tv {
+    --tv-size: min(112vw, calc((100dvh - 76px - var(--tv-feet)) / 0.725));
+  }
+}
+
+/* Celulares Landscape (iPhone / S25 deitado, altura baixa <= 520px) */
+@media (max-height: 520px) and (orientation: landscape) {
+  .tv90-topbar { height: 38px; }
+  .tv90-topbar-inner { padding: 0 14px; }
+  .tv90-brand-title { font-size: 20px; }
+  .tv90-brand-sub { display: none; }
+  .tv90-nav-btn { font-size: 16px; padding: 0.2em 0.55em; }
+  body.skin-canguru:not(.cinema-mode) .hint { display: none; }
+  body.skin-canguru:not(.cinema-mode):not(.fs-mode) #tv {
+    --tv-size: min(92vw, 54vw, calc((100dvh - 44px - var(--tv-feet)) / 0.725));
+  }
+}

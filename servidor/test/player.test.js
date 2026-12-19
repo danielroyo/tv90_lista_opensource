@@ -33,7 +33,7 @@ test('player/: integridade de index.html, módulos player/js/*, assets e ausênc
   for (const f of jsFiles) {
     const code = fs.readFileSync(path.join(jsDir, f), 'utf8');
     assert.doesNotThrow(() => new vm.Script(code, { filename: f }), `erro de sintaxe em player/js/${f}`);
-    const assetRefs = [...code.matchAll(/['"]\.\/(player\/assets\/[^'"]+)['"]/g)].map(m => m[1]);
+    const assetRefs = [...code.matchAll(/['"]\.\/(player\/assets\/[^'"?]+)/g)].map(m => m[1]);
     for (const rel of assetRefs) {
       assert.ok(fs.existsSync(path.join(ROOT, rel)), `asset ausente em ${f}: ${rel}`);
     }
@@ -43,7 +43,7 @@ test('player/: integridade de index.html, módulos player/js/*, assets e ausênc
 test('player/: /player/assets/* servido com Cache-Control immutable e ETag', async () => {
   const ctx = await startTestServer();
   try {
-    const r = await fetch(`${ctx.baseUrl}/player/assets/tv-frame-cinza.webp`);
+    const r = await fetch(`${ctx.baseUrl}/player/assets/tv-frame-canguru_v2.webp`);
     assert.equal(r.status, 200);
     assert.match(String(r.headers.get('cache-control') || ''), /immutable/i);
     assert.ok(r.headers.get('etag'), 'esperado ETag em /player/assets/*');

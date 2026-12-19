@@ -1902,473 +1902,7 @@ function hideAdjustButton() {}
 function resetAntennas(instant) {}
 
 
-(function setupAntennaGame() {
-  const IMGS = {
-    "dome": "./player/assets/antenna-dome.webp",
-    "rodL": "./player/assets/antenna-rod-l.webp",
-    "rodR": "./player/assets/antenna-rod-r.webp",
-    "woolL": "./player/assets/antenna-wool-l.webp",
-    "woolR": "./player/assets/antenna-wool-r.webp"
-  };
-  const REST = {
-    L: -150.2825,
-    R: -29.5347
-  };
-  const PIVOT = {
-    L: [0.39467927243622347, 0.902572438648963],
-    R: [0.6040556071034031, 0.8990721483929089]
-  };
-  const LIMITS = {
-    L: [-(180 + REST.L), -90 - REST.L],
-    R: [-90 - REST.R, -REST.R]
-  };
-  const SNAP_DEG = 2.5;
-
-  const rigEl = document.getElementById('antRig');
-  if (!rigEl) return;
-  document.getElementById('antDome').src = IMGS.dome;
-  document.getElementById('antRodL').src = IMGS.rodL;
-  document.getElementById('antRodR').src = IMGS.rodR;
-  document.getElementById('antWoolL').src = IMGS.woolL;
-  document.getElementById('antWoolR').src = IMGS.woolR;
-
-  const arms = {
-    L: document.getElementById('antArmL'),
-    R: document.getElementById('antArmR')
-  };
-  const wools = {
-    L: document.getElementById('antWoolL'),
-    R: document.getElementById('antWoolR')
-  };
-  const woolHits = {
-    L: rigEl.querySelector('.ant-hit-wool[data-side="L"]'),
-    R: rigEl.querySelector('.ant-hit-wool[data-side="R"]')
-  };
-  const tipAdjust = document.getElementById('antTipAdjust');
-  const tipWool = document.getElementById('antTipWool');
-  const noiseCv = document.getElementById('antNoise');
-  const noiseCtx = noiseCv ? noiseCv.getContext('2d') : null;
-  const videoWrap = document.querySelector('.video-wrap');
-
-  const st = {
-    ang: {
-      L: 0,
-      R: 0
-    },
-    wool: {
-      L: true,
-      R: true
-    }
-  };
-  let adjustTimer = null,
-    woolTimer = null,
-    animRaf = null;
-  let lastLevel = 0,
-    volTimer = null;
-
-  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-  const gameOn = () => (typeof pongActive !== 'undefined' && pongActive) ||
-    (typeof snakeActive !== 'undefined' && snakeActive) ||
-    (typeof enduroActive !== 'undefined' && enduroActive);
-  const isFs = () => document.body.classList.contains('fs-mode');
-
-  function angleOff() {
-    return Math.max(Math.abs(st.ang.L), Math.abs(st.ang.R)) >= SNAP_DEG;
-  }
-
-  function woolMissing() {
-    return (st.wool.L ? 0 : 1) + (st.wool.R ? 0 : 1);
-  }
-
-  function rawLevel() {
-    const dev = Math.max(Math.abs(st.ang.L), Math.abs(st.ang.R));
-    const angLvl = dev < SNAP_DEG ? 0 : clamp(0.3 + (dev - SNAP_DEG) / 28, 0, 1);
-    return clamp(angLvl + woolMissing() * 0.35, 0, 1);
-  }
-
-  function effectiveLevel() {
-    if (typeof powered === 'undefined' || !powered || isFs()) return 0;
-    return rawLevel();
-  }
-
-  function render() {
-    arms.L.style.transform = st.ang.L ? `rotate(${st.ang.L}deg)` : '';
-    arms.R.style.transform = st.ang.R ? `rotate(${st.ang.R}deg)` : '';
-    applySignal();
-  }
-
-  let noiseTimer = null,
-    antSrc = null,
-    antGain = null;
-
-  function drawNoise() {
-    if (!noiseCtx) return;
-    const w = noiseCv.width,
-      h = noiseCv.height;
-    const img = noiseCtx.createImageData(w, h),
-      b = img.data;
-    const band = (Date.now() / 9) % (h * 1.6) - h * 0.3;
-    for (let y = 0; y < h; y++) {
-      const boost = Math.abs(y - band) < 6 ? 70 : 0;
-      for (let x = 0; x < w; x++) {
-        const v = Math.min(255, ((Math.random() * 255) | 0) + boost),
-          i = (y * w + x) * 4;
-        b[i] = v;
-        b[i + 1] = v;
-        b[i + 2] = v;
-        b[i + 3] = 255;
-      }
-    }
-    noiseCtx.putImageData(img, 0, 0);
-  }
-
-  function startNoiseLoop() {
-    if (noiseTimer) return;
-    drawNoise();
-    noiseTimer = setInterval(drawNoise, 70);
-  }
-
-  function stopNoiseLoop() {
-    if (noiseTimer) {
-      clearInterval(noiseTimer);
-      noiseTimer = null;
-    }
-  }
-
-  function setNoiseSound(level) {
-    const ctx = (typeof audioCtx !== 'undefined' && audioCtx) ? audioCtx : null;
-    const want = level > 0 && !gameOn();
-    if (!want) {
-      if (antGain && ctx) {
-        try {
-          antGain.gain.cancelScheduledValues(ctx.currentTime);
-          antGain.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.05);
-        } catch (e) {}
-        const src = antSrc;
-        setTimeout(() => {
-          try {
-            src && src.stop();
-          } catch (e) {}
-        }, 300);
-      }
-      antSrc = null;
-      antGain = null;
-      return;
-    }
-    if (!ctx || typeof staticBuffer === 'undefined' || !staticBuffer) {
-      if (typeof loadStaticSound === 'function') loadStaticSound();
-      return;
-    }
-    const target = (0.05 + (volume / VOLUME_MAX) * 0.08) * (0.35 + 0.65 * level);
-    if (!antSrc) {
-      antSrc = ctx.createBufferSource();
-      antSrc.buffer = staticBuffer;
-      antSrc.loop = true;
-      antGain = ctx.createGain();
-      antGain.gain.setValueAtTime(0.0001, ctx.currentTime);
-      antSrc.connect(antGain);
-      antGain.connect(ctx.destination);
-      antSrc.start();
-    }
-    try {
-      antGain.gain.setTargetAtTime(target, ctx.currentTime, 0.06);
-    } catch (e) {}
-  }
-
-  function applySignal() {
-    const lvl = effectiveLevel();
-    window.antennaSignalLevel = lvl;
-    if (noiseCv) noiseCv.style.opacity = lvl > 0 ? (0.16 + 0.6 * lvl).toFixed(3) : '0';
-    if (lvl > 0) startNoiseLoop();
-    else setTimeout(() => {
-      if (effectiveLevel() === 0) stopNoiseLoop();
-    }, 250);
-    if (videoWrap) {
-      videoWrap.classList.toggle('sig-bad', lvl > 0);
-      videoWrap.style.setProperty('--sig', lvl.toFixed(3));
-    }
-    if (Math.abs(lvl - lastLevel) > 0.02 || (lvl === 0) !== (lastLevel === 0)) {
-      lastLevel = lvl;
-      if (!volTimer) volTimer = setTimeout(() => {
-        volTimer = null;
-        if (typeof applyVolumeToPlayer === 'function') applyVolumeToPlayer();
-      }, 150);
-    }
-    updateTips();
-  }
-
-  function updateTips() {
-    const on = typeof powered !== 'undefined' && powered && !isFs();
-    if (on && angleOff()) {
-      if (tipAdjust.hidden && !adjustTimer) adjustTimer = setTimeout(() => {
-        adjustTimer = null;
-        if (angleOff() && powered && !isFs() && !animRaf) tipAdjust.hidden = false;
-      }, 1000);
-    } else {
-      clearTimeout(adjustTimer);
-      adjustTimer = null;
-      if (!animRaf) tipAdjust.hidden = true;
-    }
-    if (on && woolMissing() > 0) {
-      if (tipWool.hidden && !woolTimer) woolTimer = setTimeout(() => {
-        woolTimer = null;
-        if (woolMissing() > 0 && powered && !isFs()) tipWool.hidden = false;
-      }, 2000);
-    } else {
-      clearTimeout(woolTimer);
-      woolTimer = null;
-      tipWool.hidden = true;
-    }
-  }
-
-  function autoAdjust() {
-    tipAdjust.hidden = true;
-    clearTimeout(adjustTimer);
-    adjustTimer = null;
-    const from = {
-      L: st.ang.L,
-      R: st.ang.R
-    };
-    const t0 = performance.now(),
-      dur = 1100;
-    if (animRaf) cancelAnimationFrame(animRaf);
-    const ease = (x) => 1 - Math.pow(1 - x, 3) * Math.cos(x * Math.PI * 1.5);
-
-    function step(now) {
-      const x = Math.min(1, (now - t0) / dur);
-      const k = 1 - ease(x);
-      st.ang.L = from.L * k;
-      st.ang.R = from.R * k;
-      if (x >= 1) {
-        st.ang.L = 0;
-        st.ang.R = 0;
-        animRaf = null;
-        render();
-        gambiarra();
-        return;
-      }
-      render();
-      animRaf = requestAnimationFrame(step);
-    }
-    animRaf = requestAnimationFrame(step);
-  }
-
-  const WOOL_SOUND = './player/assets/sfx-wool.mp3';
-  let woolBuf = null,
-    woolLoading = false;
-
-  function loadWoolSound(cb) {
-    const ctx = (typeof ensureAudio === 'function') ? ensureAudio() : null;
-    if (!ctx) return;
-    if (woolBuf) {
-      cb && cb(ctx);
-      return;
-    }
-    if (woolLoading) return;
-    woolLoading = true;
-    try {
-      const bin = atob(WOOL_SOUND.split(',')[1]);
-      const arr = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
-      ctx.decodeAudioData(arr.buffer, (buf) => {
-          woolBuf = buf;
-          woolLoading = false;
-          cb && cb(ctx);
-        },
-        () => {
-          woolLoading = false;
-        });
-    } catch (e) {
-      woolLoading = false;
-    }
-  }
-
-  function woolSound(rate) {
-    loadWoolSound((ctx) => {
-      try {
-        const src = ctx.createBufferSource();
-        src.buffer = woolBuf;
-        src.playbackRate.value = rate || 1;
-        const g = ctx.createGain();
-        g.gain.value = 0.55;
-        src.connect(g);
-        g.connect(ctx.destination);
-        src.start();
-      } catch (e) {}
-    });
-  }
-
-  function gambiarra() {
-    if (typeof unlockAchievement === 'function' && !angleOff()) unlockAchievement('gambiarreiro');
-  }
-
-  function setWool(side, present) {
-    st.wool[side] = present;
-    wools[side].classList.toggle('gone', !present);
-    woolHits[side].classList.toggle('gone', !present);
-  }
-
-  tipAdjust.addEventListener('click', (e) => {
-    e.stopPropagation();
-    autoAdjust();
-  });
-  tipWool.addEventListener('click', (e) => {
-    e.stopPropagation();
-    woolSound(1.5);
-    tipWool.hidden = true;
-    setWool('L', true);
-    setWool('R', true);
-    render();
-  });
-
-  const woolTip = document.getElementById('antWoolTip');
-  const tvBox = document.getElementById('tv');
-
-  function showWoolTip(side) {
-    if (!woolTip || !tvBox || !st.wool[side]) return;
-    const r = woolHits[side].getBoundingClientRect(),
-      t = tvBox.getBoundingClientRect();
-    woolTip.style.left = (r.left + r.width / 2 - t.left) + 'px';
-    const below = r.top - 40 < 0;
-    woolTip.classList.toggle('below', below);
-    woolTip.style.top = (below ? (r.bottom - t.top + 4) : (r.top - t.top - 4)) + 'px';
-    woolTip.classList.add('show');
-  }
-
-  function hideWoolTip() {
-    if (woolTip) woolTip.classList.remove('show');
-  }
-  const canHover = window.matchMedia && window.matchMedia('(hover: hover)').matches;
-  if (canHover) {
-    rigEl.querySelectorAll('.ant-hit').forEach((el) => {
-      const side = el.dataset.side,
-        arm = arms[side];
-      const isWool = el.classList.contains('ant-hit-wool');
-      el.addEventListener('pointerenter', () => {
-        if (drag) return;
-        if (isWool) {
-          if (st.wool[side]) {
-            arm.classList.add('wool-hot');
-            showWoolTip(side);
-          }
-        } else arm.classList.add('rod-hot');
-      });
-      el.addEventListener('pointerleave', () => {
-        if (drag && drag.el === el) return;
-        arm.classList.remove(isWool ? 'wool-hot' : 'rod-hot');
-        if (isWool) hideWoolTip();
-      });
-    });
-  }
-
-  let drag = null;
-
-  function pivotScreen(side) {
-    const r = rigEl.getBoundingClientRect();
-    return {
-      x: r.left + PIVOT[side][0] * r.width,
-      y: r.top + PIVOT[side][1] * r.height
-    };
-  }
-
-  function pointerAngle(side, cx, cy) {
-    const pv = pivotScreen(side);
-    let a = Math.atan2(cy - pv.y, cx - pv.x) * 180 / Math.PI - REST[side];
-    while (a > 180) a -= 360;
-    while (a < -180) a += 360;
-    return a;
-  }
-  rigEl.querySelectorAll('.ant-hit').forEach((el) => {
-    const side = el.dataset.side;
-    const isWool = el.classList.contains('ant-hit-wool');
-    el.addEventListener('pointerdown', (e) => {
-      if (e.button !== undefined && e.button !== 0) return;
-      e.preventDefault();
-      e.stopPropagation();
-      if (animRaf) {
-        cancelAnimationFrame(animRaf);
-        animRaf = null;
-      }
-      try {
-        el.setPointerCapture(e.pointerId);
-      } catch (_) {}
-      drag = {
-        side,
-        el,
-        isWool,
-        x0: e.clientX,
-        y0: e.clientY,
-        moved: false,
-        grab: pointerAngle(side, e.clientX, e.clientY) - st.ang[side],
-        startedOff: angleOff()
-      };
-    });
-    el.addEventListener('pointermove', (e) => {
-      if (!drag || drag.el !== el) return;
-      if (!drag.moved && Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < 5) return;
-      if (!drag.moved) {
-        drag.moved = true;
-        document.body.classList.add('ant-dragging');
-        arms[side].classList.remove('wool-hot');
-        hideWoolTip();
-        if (canHover) arms[side].classList.add('rod-hot');
-      }
-      const lim = LIMITS[side];
-      st.ang[side] = clamp(pointerAngle(side, e.clientX, e.clientY) - drag.grab, lim[0], lim[1]);
-      if (angleOff()) drag.wasOff = true;
-      render();
-    });
-    const end = (e) => {
-      if (!drag || drag.el !== el) return;
-      document.body.classList.remove('ant-dragging');
-      if (!drag.moved) {
-        if (isWool && st.wool[side]) {
-          woolSound(1);
-          setWool(side, false);
-          arms[side].classList.remove('wool-hot');
-          hideWoolTip();
-          render();
-        }
-      } else if (Math.abs(st.ang[side]) < SNAP_DEG) {
-        const wasBad = drag.wasOff || drag.startedOff;
-        st.ang[side] = 0;
-        render();
-        if (wasBad) gambiarra();
-      }
-      const under = document.elementFromPoint(e.clientX, e.clientY);
-      if (!under || !arms[side].contains(under)) arms[side].classList.remove('rod-hot', 'wool-hot');
-      drag = null;
-    };
-    el.addEventListener('pointerup', end);
-    el.addEventListener('pointercancel', end);
-    el.addEventListener('touchstart', (e) => e.stopPropagation(), {
-      passive: true
-    });
-  });
-
-  new MutationObserver(() => applySignal()).observe(document.body, {
-    attributes: true,
-    attributeFilter: ['class']
-  });
-  const tvEl = document.getElementById('tv');
-  if (tvEl) new MutationObserver(() => applySignal()).observe(tvEl, {
-    attributes: true,
-    attributeFilter: ['class']
-  });
-  setInterval(() => {
-    if (rawLevel() > 0) applySignal();
-  }, 1000);
-
-  window.antennaGame = {
-    state: st,
-    applySignal,
-    autoAdjust,
-    setWool,
-    render
-  };
-  render();
-})();
-
+/* Antena removida — mantidos apenas stubs applyAntennaEffects/resetAntennas acima */
 
 (function setupRainGame() {
   if (/[?&]app=1/.test(location.search) || /TV90App/.test(navigator.userAgent)) return;
@@ -2698,6 +2232,18 @@ function openInfoModal(id) {
     if (!link) return;
     e.preventDefault();
     const act = link.getAttribute('data-action');
+    if (act === 'share') {
+      if (navigator.share) {
+        navigator.share({ title: document.title, url: location.href }).catch(() => {});
+      } else if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(location.href).then(() => {
+          if (typeof showModeOsd === 'function') showModeOsd('LINK COPIADO!');
+        }).catch(() => {});
+      } else {
+        document.getElementById('shareBtn')?.click();
+      }
+      return;
+    }
     if (act && map[act]) openInfoModal(map[act]);
   });
 })();
@@ -3542,3 +3088,205 @@ function isAchievementUnlocked() { return false; }
 function loadAchievements() { return {}; }
 function loadAchProgress() { return {}; }
 function saveAchProgress() {}
+
+// ===== SALA NOTURNA, TV CCE CANGURU, BOTOES FISICOS VCR & MODO CINEMA =====
+(function setupRoomCanguruAndCinema() {
+  const CINEMA_KEY = 'tv90_cinema_mode';
+
+  if (/[?&]debug=hotspots\b/i.test(location.search)) {
+    document.body.classList.add('debug-hotspots');
+  }
+
+  function clickSfx() {
+    try {
+      if (typeof ensureAudio === 'function') ensureAudio();
+      if (typeof playClick === 'function') playClick();
+    } catch (e) {}
+  }
+
+  function syncPoweredClass() {
+    const tv = document.getElementById('tv');
+    if (tv) document.body.classList.toggle('tv-powered', !tv.classList.contains('off'));
+  }
+
+  function syncTopNavActive() {
+    const isCinema = document.body.classList.contains('cinema-mode');
+    const ch = (typeof CHANNELS !== 'undefined' && typeof currentChannel !== 'undefined') ? CHANNELS[currentChannel] : null;
+    const isVhs = !!(ch && (String(ch.name || '').toUpperCase() === 'VHS' || Number(ch.number) === 99));
+    document.getElementById('navBtnCinema')?.classList.toggle('active', isCinema);
+    document.getElementById('navBtnVhs')?.classList.toggle('active', !isCinema && isVhs);
+    document.getElementById('navBtnLive')?.classList.toggle('active', !isCinema && !isVhs);
+  }
+
+  function tuneToVhsChannel() {
+    if (typeof CHANNELS === 'undefined' || !Array.isArray(CHANNELS)) return;
+    const idx = CHANNELS.findIndex(c => c && (String(c.name || '').toUpperCase() === 'VHS' || Number(c.number) === 99));
+    if (idx < 0) {
+      if (typeof showModeOsd === 'function') showModeOsd('CANAL VHS NÃO ENCONTRADO');
+      return;
+    }
+    if (typeof powered !== 'undefined' && !powered && typeof togglePower === 'function') {
+      togglePower();
+    }
+    if (typeof changeChannel === 'function') changeChannel(0, idx);
+    syncTopNavActive();
+  }
+
+  function setCinemaMode(on, silent) {
+    const active = !!on;
+    document.body.classList.toggle('cinema-mode', active);
+    syncTopNavActive();
+    try { localStorage.setItem(CINEMA_KEY, active ? '1' : '0'); } catch (e) {}
+    if (!silent && typeof showModeOsd === 'function') {
+      showModeOsd(active ? 'MODO CINEMA: LIGADO' : 'MODO TV: LIGADO');
+    }
+  }
+
+  window.toggleCinemaMode = function() {
+    setCinemaMode(!document.body.classList.contains('cinema-mode'), false);
+  };
+
+  try {
+    if (localStorage.getItem(CINEMA_KEY) === '1') setCinemaMode(true, true);
+  } catch (e) {}
+
+  // Menu sanduíche (mobile)
+  const burgerBtn = document.getElementById('navBurgerBtn');
+  const navMenu = document.getElementById('tv90Nav');
+  function closeBurger() {
+    if (!navMenu) return;
+    navMenu.classList.remove('open');
+    if (burgerBtn) burgerBtn.setAttribute('aria-expanded', 'false');
+  }
+  burgerBtn?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (!navMenu) return;
+    const isOpen = navMenu.classList.toggle('open');
+    burgerBtn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+  });
+  document.addEventListener('click', (e) => {
+    if (navMenu && navMenu.classList.contains('open') && !navMenu.contains(e.target) && e.target !== burgerBtn) {
+      closeBurger();
+    }
+  });
+
+  // Auto-hide controles no Modo Cinema após 3s de mouse parado
+  let cinemaIdleTimer = null;
+  function bumpCinemaActivity() {
+    document.body.classList.remove('cinema-idle');
+    clearTimeout(cinemaIdleTimer);
+    if (document.body.classList.contains('cinema-mode')) {
+      cinemaIdleTimer = setTimeout(() => {
+        if (document.body.classList.contains('cinema-mode')) {
+          document.body.classList.add('cinema-idle');
+        }
+      }, 3000);
+    }
+  }
+  ['mousemove', 'pointerdown', 'keydown', 'touchstart'].forEach(ev => {
+    document.addEventListener(ev, bumpCinemaActivity, { passive: true });
+  });
+
+  // Topbar (sem som de clique nos botões de UI; som apenas nos botões físicos da TV)
+  document.getElementById('navBtnLive')?.addEventListener('click', () => {
+    closeBurger();
+    if (typeof powered !== 'undefined' && !powered && typeof togglePower === 'function') togglePower();
+    if (typeof setMode === 'function') setMode('AOVIVO');
+    syncTopNavActive();
+  });
+  document.getElementById('navBtnGuide')?.addEventListener('click', () => {
+    closeBurger();
+    if (typeof showModeOsd === 'function') showModeOsd('GUIA EPG · EM BREVE');
+  });
+  document.getElementById('navBtnVhs')?.addEventListener('click', () => {
+    closeBurger();
+    tuneToVhsChannel();
+  });
+  document.getElementById('navBtnCinema')?.addEventListener('click', () => {
+    closeBurger();
+    window.toggleCinemaMode();
+    bumpCinemaActivity();
+  });
+  document.getElementById('cinemaExitBtn')?.addEventListener('click', () => setCinemaMode(false, false));
+
+  // Hotspots da sala (sem som de clique)
+  document.getElementById('hotspotShelf')?.addEventListener('click', tuneToVhsChannel);
+  document.getElementById('hotspotRemote')?.addEventListener('click', () => {
+    window.open('/cast', '_blank', 'noopener');
+  });
+
+  // Botões físicos do VCR na TV CCE Canguru (com efeito .pressed + som playClick)
+  function bindVcrButton(id, fn) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    if (typeof bindBtn === 'function') {
+      bindBtn(el, () => {
+        clickSfx();
+        fn();
+      });
+    } else {
+      el.addEventListener('click', () => {
+        clickSfx();
+        fn();
+      });
+    }
+  }
+
+  function isLiveLockedForVcr() {
+    const ch = (typeof CHANNELS !== 'undefined' && typeof currentChannel !== 'undefined') ? CHANNELS[currentChannel] : null;
+    const isVhs = !!(ch && (String(ch.name || '').toUpperCase() === 'VHS' || Number(ch.number) === 99));
+    const isEsp = typeof _especialState !== 'undefined' && !!_especialState;
+    return typeof currentMode !== 'undefined' && currentMode === 'AOVIVO' && !isVhs && !isEsp;
+  }
+
+  bindVcrButton('btnVcrSlot', tuneToVhsChannel);
+  bindVcrButton('btnVcrStop', () => {
+    if (typeof _especialState !== 'undefined' && _especialState && typeof exitEspecialSession === 'function') {
+      exitEspecialSession();
+    } else {
+      tuneToVhsChannel();
+    }
+  });
+  bindVcrButton('btnVcrRew', () => {
+    if (isLiveLockedForVcr()) {
+      if (typeof showModeOsd === 'function') showModeOsd('AO VIVO · REW/FF INDISPONÍVEL');
+      return;
+    }
+    if (typeof vcrRewind === 'function') vcrRewind();
+  });
+  bindVcrButton('btnVcrPlay', () => {
+    if (typeof powered !== 'undefined' && !powered && typeof togglePower === 'function') togglePower();
+    else if (typeof sendYTCommand === 'function') sendYTCommand('playVideo');
+  });
+  bindVcrButton('btnVcrFf', () => {
+    if (isLiveLockedForVcr()) {
+      if (typeof showModeOsd === 'function') showModeOsd('AO VIVO · REW/FF INDISPONÍVEL');
+      return;
+    }
+    if (typeof vcrFastForward === 'function') vcrFastForward();
+  });
+  bindVcrButton('btnVcrGuia', () => {
+    if (typeof showModeOsd === 'function') showModeOsd('GUIA EPG · EM BREVE');
+  });
+
+  // Atalho 'T' para Modo Cinema e 'Escape' para sair do Modo Cinema
+  document.addEventListener('keydown', (e) => {
+    if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === 't' || e.key === 'T') {
+      e.preventDefault();
+      window.toggleCinemaMode();
+    } else if (e.key === 'Escape' && document.body.classList.contains('cinema-mode')) {
+      setCinemaMode(false, false);
+    }
+  });
+
+  // Escurece suavemente o fundo quando a TV está ligada + sincroniza destaque do topo
+  const tvEl = document.getElementById('tv');
+  if (tvEl && typeof MutationObserver !== 'undefined') {
+    new MutationObserver(syncPoweredClass).observe(tvEl, { attributes: true, attributeFilter: ['class'] });
+  }
+  syncPoweredClass();
+  syncTopNavActive();
+  setInterval(syncTopNavActive, 1000);
+})();

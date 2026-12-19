@@ -9,7 +9,7 @@
    TV 90 – FORK - A Sua Televisão das Antigas
   </title>
   <script>
-   if (/[?if (/[?&]cast(=|&|$)/.test(location.search) && window.top === window) { var _cs = document.createElement('script'); _cs.src = 'https://www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js'; _cs.async = true; document.head.appendChild(_cs); }]embed=1/.test(location.search)) {
+   if (/[?&]embed=1/.test(location.search)) {
   document.documentElement.classList.add('embed-modal');
   window.addEventListener('error', function(e) {
     try {
@@ -251,6 +251,47 @@ if (/[?&]cast(=|&|$)/.test(location.search) && window.top === window) {
   requestAnimationFrame(tick);
 })();
   </script>
+  <header class="tv90-topbar" id="tv90Topbar">
+    <div class="tv90-topbar-inner">
+      <div class="tv90-brand">
+        <span class="tv90-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+        <div class="tv90-brand-text">
+          <span class="tv90-brand-name">TV 90</span>
+          <span class="tv90-brand-sub">A TV dos Anos 90 Online</span>
+        </div>
+      </div>
+      <button type="button" class="tv90-burger" id="navBurgerBtn" aria-label="Abrir menu" aria-expanded="false">
+        <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <path d="M4 7h16M4 12h16M4 17h16"></path>
+        </svg>
+      </button>
+      <nav class="tv90-nav" id="tv90Nav" aria-label="Navegação rápida">
+        <button type="button" class="tv90-nav-btn active" id="navBtnLive" data-nav="live">
+          <svg aria-hidden="true" class="sm-ico" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="2"></rect><path d="M8 21h8M9 3l3 3 3-3"></path></svg>
+          <span>TV Ao Vivo</span>
+        </button>
+        <button type="button" class="tv90-nav-btn" id="navBtnGuide" data-nav="guide">
+          <svg aria-hidden="true" class="sm-ico" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"></rect><path d="M7 9h10M7 13h10M7 17h6"></path></svg>
+          <span>Guia</span>
+        </button>
+        <button type="button" class="tv90-nav-btn" id="navBtnVhs" data-nav="vhs">
+          <svg aria-hidden="true" class="sm-ico" viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"></rect><circle cx="8" cy="12" r="2"></circle><circle cx="16" cy="12" r="2"></circle><path d="M10 12h4"></path></svg>
+          <span>Acervo VHS</span>
+        </button>
+        <button type="button" class="tv90-nav-btn" id="navBtnCinema" data-nav="cinema" title="Modo Cinema (Tecla T)">
+          <svg aria-hidden="true" class="sm-ico" viewBox="0 0 24 24"><path d="M4 9V5h4M20 9V5h-4M4 15v4h4M20 15v4h-4"></path></svg>
+          <span>Cinema</span>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="room-stage" id="roomStage" aria-hidden="true">
+    <div class="room-bg" id="roomBg"></div>
+    <button type="button" class="room-hotspot hotspot-shelf" id="hotspotShelf" title="Estante VHS (Canal 99)"></button>
+    <button type="button" class="room-hotspot hotspot-remote" id="hotspotRemote" title="Assistir na TV / Cast"></button>
+  </div>
+
   <div class="tv off" id="tv">
    <div class="led" id="led">
    </div>
@@ -259,8 +300,6 @@ if (/[?&]cast(=|&|$)/.test(location.search) && window.top === window) {
      <div id="player">
      </div>
     </div>
-    <canvas class="ant-noise" height="72" id="antNoise" width="96">
-    </canvas>
     <canvas class="static-canvas" height="120" id="staticCanvas" width="160">
     </canvas>
     <div class="osd osd-channel" id="osdChannel">
@@ -321,83 +360,7 @@ if (/[?&]cast(=|&|$)/.test(location.search) && window.top === window) {
     </div>
    </div>
    <img alt="" class="tv-frame" draggable="false" id="tvFrame"/>
-   <div aria-label="Antenas da TV" class="ant-rig" id="antRig">
-    <div class="ant-arm" data-side="L" id="antArmL">
-     <img alt="" class="ant-img" draggable="false" id="antRodL"/>
-     <img alt="" class="ant-img ant-wool" draggable="false" id="antWoolL"/>
-     <div class="ant-hit ant-hit-rod" data-side="L" title="Arraste para mexer na antena">
-     </div>
-     <div class="ant-hit ant-hit-wool" data-side="L" title="Bombril">
-     </div>
-    </div>
-    <div class="ant-arm" data-side="R" id="antArmR">
-     <img alt="" class="ant-img" draggable="false" id="antRodR"/>
-     <img alt="" class="ant-img ant-wool" draggable="false" id="antWoolR"/>
-     <div class="ant-hit ant-hit-rod" data-side="R" title="Arraste para mexer na antena">
-     </div>
-     <div class="ant-hit ant-hit-wool" data-side="R" title="Bombril">
-     </div>
-    </div>
-    <img alt="" class="ant-img ant-dome" draggable="false" id="antDome"/>
-   </div>
    <div aria-hidden="true" class="nogy-hit" id="nogyHit">
-   </div>
-   <div class="tv-color" hidden="" id="tvColor">
-    <div class="tv-color-msg">
-     <b>
-      Nova função desbloqueada!
-     </b>
-     <span>
-      Selecione a cor da sua TV!
-     </span>
-    </div>
-    <div aria-label="Cor da TV" class="tv-color-swatches" role="radiogroup">
-     <button aria-label="TV branca" class="tv-swatch" data-color="branco" role="radio" title="Branca" type="button">
-     </button>
-     <button aria-label="TV cinza" class="tv-swatch" data-color="cinza" role="radio" title="Cinza" type="button">
-     </button>
-     <button aria-label="TV preta" class="tv-swatch" data-color="preto" role="radio" title="Preta" type="button">
-     </button>
-    </div>
-   </div>
-   <div aria-hidden="true" class="ant-wool-tip" id="antWoolTip">
-    <span class="ant-wool-tip-x">
-     <svg viewbox="0 0 24 24">
-      <path d="M7 7l10 10M17 7 7 17">
-      </path>
-     </svg>
-    </span>
-    Remover Bombril
-   </div>
-   <div class="ant-tips" id="antTips">
-    <button class="ant-tip" hidden="" id="antTipAdjust" type="button">
-     <svg aria-hidden="true" viewbox="0 0 24 24">
-      <path d="M12 16 5 4.5M12 16l7-11.5">
-      </path>
-      <circle cx="5" cy="4" r="1.2">
-      </circle>
-      <circle cx="19" cy="4" r="1.2">
-      </circle>
-      <path d="M7 20.5a5 4 0 0 1 10 0z">
-      </path>
-     </svg>
-     <span>
-      Arrumar antena
-     </span>
-    </button>
-    <button class="ant-tip" hidden="" id="antTipWool" type="button">
-     <svg aria-hidden="true" viewbox="0 0 24 24">
-      <path d="M7 9c0-2.5 2.2-4 5-4s5 1.5 5 4-2.2 4-5 4-5-1.5-5-4z">
-      </path>
-      <path d="M5 15c2 1.6 4.4 2.4 7 2.4s5-.8 7-2.4">
-      </path>
-      <path d="M9 7.5c1 .8 2 1 3 1M12 10.5c1 .4 2 .3 3-.3">
-      </path>
-     </svg>
-     <span>
-      Colocar Bombril na antena
-     </span>
-    </button>
    </div>
    <div aria-label="Liga/Desliga" class="btn btn-power" id="btnPower">
    </div>
@@ -409,17 +372,22 @@ if (/[?&]cast(=|&|$)/.test(location.search) && window.top === window) {
    </div>
    <div aria-label="Volume -" class="btn btn-vol-down" id="btnVolDown">
    </div>
-   <div aria-label="Volume +" class="btn btn-vol-up" id="btnVolUp">
+   <div aria-label="Volume +" class="btn btn-vol-up" id="btnVolUp" title="Volume +">
+   </div>
+   <div aria-label="Acervo VHS" class="btn btn-vcr-slot" id="btnVcrSlot" title="Acervo VHS (Canal 99)">
+   </div>
+   <div aria-label="Stop / Eject" class="btn btn-vcr-stop" id="btnVcrStop" title="Stop / Eject (Sair Sessão Especial / VHS)">
+   </div>
+   <div aria-label="Rebobinar" class="btn btn-vcr-rew" id="btnVcrRew" title="Rebobinar (00:00) [">
+   </div>
+   <div aria-label="Play" class="btn btn-vcr-play" id="btnVcrPlay" title="Play">
+   </div>
+   <div aria-label="Avançar" class="btn btn-vcr-ff" id="btnVcrFf" title="Próximo vídeo ]">
+   </div>
+   <div aria-label="Guia de Programação" class="btn btn-vcr-guia" id="btnVcrGuia" title="Guia de Programação">
    </div>
    <a aria-label="Visitar canal no YouTube" class="canal90-link" href="https://www.youtube.com/@canal90" id="canal90Link" rel="noopener noreferrer" target="_blank">
    </a>
-   <div aria-label="Antena esquerda" class="antenna-handle left" id="antennaLeft">
-   </div>
-   <div aria-label="Antena direita" class="antenna-handle right" id="antennaRight">
-   </div>
-   <button aria-label="Ajustar antenas" class="adjust-button" id="adjustButton">
-    AJUSTAR
-   </button>
    <div class="power-hint" id="powerHint">
     <div class="power-hint-text">
      Aperte o botão para LIGAR sua TV
@@ -497,6 +465,22 @@ if (/[?&]cast(=|&|$)/.test(location.search) && window.top === window) {
      </span>
      <span aria-hidden="true" class="sm-short">
       Créditos
+     </span>
+    </a>
+    <span aria-hidden="true" class="site-menu-sep">
+    </span>
+    <a class="site-menu-link" data-action="share" href="#">
+     <svg aria-hidden="true" class="sm-ico" viewbox="0 0 24 24">
+      <circle cx="18" cy="5" r="2.6"></circle>
+      <circle cx="6" cy="12" r="2.6"></circle>
+      <circle cx="18" cy="19" r="2.6"></circle>
+      <path d="M8.3 10.7l7.4-4.4M8.3 13.3l7.4 4.4"></path>
+     </svg>
+     <span class="sm-full">
+      Compartilhar
+     </span>
+     <span aria-hidden="true" class="sm-short">
+      Compartilhar
      </span>
     </a>
    </nav>
@@ -1499,6 +1483,9 @@ if (/[?&]cast(=|&|$)/.test(location.search) && window.top === window) {
     </div>
    </div>
   </div>
+  <button aria-label="Sair do Modo Cinema" class="cinema-exit-btn" id="cinemaExitBtn" title="Sair do Modo Cinema (T ou Esc)" type="button">
+   ×
+  </button>
   <button aria-label="Sair da tela cheia" class="fs-exit-btn" id="fsExitBtn" title="Sair da tela cheia" type="button">
    ×
   </button>
