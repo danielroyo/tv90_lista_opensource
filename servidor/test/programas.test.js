@@ -141,3 +141,53 @@ test('programasService.matchFromCatalog: protege contra comerciais/chamadas e de
     await ctx.close();
   }
 });
+
+test('GET /api/programas/export e PATCH /api/programas/bulk (musica + colisão)', async () => {
+  const ctx = await startTestServer();
+  try {
+    const rA = await fetch(`${ctx.baseUrl}/api/programas`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ nome: 'Clip Show', emissora: 'GLOBO', tipo: 'musical', dia: 'SEG_A_SEX', horarios: ['NOITE'], kids: false, musica: true })
+    });
+    assert.equal(rA.status, 201);
+    const progA = (await rA.json()).item;
+
+    const rB = await fetch(`${ctx.baseUrl}/api/programas`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ nome: 'Clip Show', emissora: 'SBT', tipo: 'musical', dia: 'DOMINGO', horarios: ['TARDE'], kids: false, musica: false })
+    });
+    assert.equal(rB.status, 201);
+    const progB = (await rB.json()).item;
+
+    const rExp = await fetch(`${ctx.baseUrl}/api/programas/export`);
+    assert.equal(rExp.status, 200);
+    assert.match(rExp.headers.get('content-disposition') || '', /filename="programas\.json"/);
+    const expData = await rExp.json();
+    assert.equal(Array.isArray(expData.items || expData), true);
+
+    const rBulk1 = await fetch(`${ctx.baseUrl}/api/programas/bulk`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ids: [progA.id], patch: { tipo: 'variedades' } })
+    });
+    assert.equal(rBulk1.status, 200);
+
+    const rBulk2 = await fetch(`${ctx.baseUrl}/api/programas/bulk`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ids: [progA.id], patch: { emissora: 'SBT' } })
+    });
+    assert.equal(rBulk2.status, 200);
+
+    const listAfter = await (await fetch(`${ctx.baseUrl}/api/programas`)).json();
+    const afterA = listAfter.items.find(p => p.id === progA.id);
+    const afterB = listAfter.items.find(p => p.id === progB.id);
+    assert.ok(afterA, 'progA deve ser preservado');
+    assert.equal(afterA.musica, true, 'musica deve ser preservado em PATCH /api/programas/bulk');
+    assert.ok(afterB, 'progB não selecionado não pode ser apagado por colisão');
+  } finally {
+    await ctx.close();
+  }
+});

@@ -345,7 +345,7 @@ async function refreshSanitizePreview() {
 
     const sampleHtml = (res.samples || []).length
       ? `<ul class="sanitize-samples">${res.samples.map(s =>
-          `<li><span class="canal-pill ${canalClass(s.canal)}">${esc(s.canal)}</span> <strong>${esc(s.show_name)}</strong> — ${esc(s.title)}<br><small>${esc(s.changes.join(' | '))}</small></li>`
+          `<li><span class="badge ${canalClass(s.canal)}">${esc(s.canal)}</span> <strong>${esc(s.show_name)}</strong> — ${esc(s.title)}<br><small>${esc(s.changes.join(' | '))}</small></li>`
         ).join('')}</ul>`
       : '<p class="muted">Nenhum vídeo precisa ser alterado com essa opção.</p>';
 
@@ -513,6 +513,7 @@ export function initProgramasTab() {
     if (!id) return;
     if (e.target.checked) progState.selected.add(id);
     else progState.selected.delete(id);
+    tr.classList.toggle('selected', e.target.checked);
     syncProgSelection(false);
   });
 

@@ -581,7 +581,14 @@
     $('fim').classList.add('aberta');
   }
   document.addEventListener('visibilitychange', function () {
-    if (!document.hidden && !ws && !fim) { clearTimeout(pendT); falhas = 0; conecta(); }
+    if (document.hidden || fim) return;
+    if (!ws || ws.readyState > 1) {
+      clearTimeout(pendT);
+      falhas = 0;
+      conecta();
+    } else if (ws.readyState === 1) {
+      try { ws.send('ping'); } catch (e) {}
+    }
   });
   setInterval(function () { if (ws && ws.readyState === 1) { try { ws.send('ping'); } catch (e) {} } }, 25000);
 
@@ -638,7 +645,14 @@
   document.querySelectorAll('[data-c]').forEach(function (b) {
     var rep = b.hasAttribute('data-rep'), t1 = null, t2 = null, ja = false;
     var vai = function () { manda(b.dataset.c, b.dataset.a); };
-    var solta = function () { clearTimeout(t1); clearInterval(t2); b.classList.remove('apertada'); };
+    var solta = function (e) {
+      clearTimeout(t1);
+      clearInterval(t2);
+      b.classList.remove('apertada');
+      if (!e || e.type === 'pointerleave' || e.type === 'pointercancel' || e.type === 'blur' || e.type === 'visibilitychange') {
+        ja = false;
+      }
+    };
     b.addEventListener('pointerdown', function (e) {
       if (e.button > 0) return;
       e.preventDefault();
@@ -648,6 +662,8 @@
       if (rep) t1 = setTimeout(function () { t2 = setInterval(vai, 170); }, 450);
     });
     ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (ev) { b.addEventListener(ev, solta); });
+    window.addEventListener('blur', solta);
+    document.addEventListener('visibilitychange', function () { if (document.hidden) solta(); });
     b.addEventListener('click', function () { if (!ja) vai(); ja = false; });
   });
   document.addEventListener('contextmenu', function (e) { e.preventDefault(); });
@@ -664,11 +680,13 @@
       el.innerHTML = '<p class="ch-vazio">A lista de canais aparece quando a TV estiver conectada.</p>';
       return;
     }
-    el.innerHTML = st.chs.slice().sort(function (a, b) { return a[0] - b[0]; }).map(function (c) {
-      var atual = c[0] === st.ch;
+    el.innerHTML = st.chs.slice().sort(function (a, b) { return Number(a[0]) - Number(b[0]); }).map(function (c) {
+      var num = Number(c[0]);
+      if (!Number.isFinite(num)) return '';
+      var atual = num === Number(st.ch);
       var prog = c[2] ? '<span class="ch-prog">' + esc(c[2]) + '</span>' : '';
-      return '<button class="ch-item' + (atual ? ' atual' : '') + '" data-n="' + c[0] + '">' +
-        '<span class="ch-num">' + String(c[0]).padStart(2, '0') + '</span>' +
+      return '<button class="ch-item' + (atual ? ' atual' : '') + '" data-n="' + num + '">' +
+        '<span class="ch-num">' + String(num).padStart(2, '0') + '</span>' +
         '<span class="ch-info">' +
           '<span class="ch-nome">' + esc(c[1]) + '</span>' +
           prog +

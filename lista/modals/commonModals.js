@@ -44,11 +44,14 @@ export function openPreview(item, opts = null) {
   const revActions = $('previewRevActions');
   if (opts && opts.reviewMode === 'pending') {
     const d = opts.initialData || item;
-    const chOpts = state.channels.map(c => `<option value="${esc(c.canal)}">${esc(c.canal)}</option>`).join('');
+    const targetCanal = d.canal || 'SBT';
+    const hasCanal = state.channels.some(c => c.canal === targetCanal);
+    const chOpts = state.channels.map(c => `<option value="${esc(c.canal)}">${esc(c.canal)}</option>`).join('')
+      + (!hasCanal ? `<option value="${esc(targetCanal)}">${esc(targetCanal)}</option>` : '');
     $('prevRevCanal').innerHTML = chOpts;
     $('prevRevShow').value = d.show_name || '';
     if ($('prevRevTipo')) $('prevRevTipo').value = d.tipo || '';
-    $('prevRevCanal').value = d.canal || 'SBT';
+    $('prevRevCanal').value = targetCanal;
     $('prevRevDia').value = d.dia || 'TODOS';
     attachAutocomplete($('prevRevShow'), () => state.programas, (val) => { $('prevRevShow').value = val; });
     const hrs = new Set(d.horarios || ['MANHA', 'TARDE', 'NOITE']);
@@ -77,6 +80,11 @@ export function openEditModal(keys) {
 
   $('editModalTitle').textContent = isMulti ? `Alterar ${selItems.length} vídeos em lote` : 'Editar vídeo';
   $('editModalSub').hidden = !isMulti;
+  const catalogHint = $('editCatalogHint');
+  if (catalogHint) {
+    catalogHint.hidden = true;
+    catalogHint.innerHTML = '';
+  }
   const videoNameEl = $('editVideoName');
   if (videoNameEl) {
     if (!isMulti) {
@@ -264,12 +272,14 @@ export function initCommonModals({ onRefreshCatalog, onPollDeadCheck }) {
         }
         if (match.horarios && match.horarios.length) {
           const hset = new Set(match.horarios);
-          document.querySelectorAll('#editForm .edit-pill[data-field="horario"]').forEach(p => {
-            p.dataset.state = hset.has(p.dataset.value) ? 'yes' : 'no';
+          document.querySelectorAll('#editHorarios .edit-pill[data-hr]').forEach(p => {
+            p.dataset.state = hset.has(p.dataset.hr) ? 'yes' : 'no';
           });
         }
-        const kidsPill = document.querySelector('#editForm .edit-pill[data-field="kids"]');
+        const kidsPill = $('editKids');
         if (kidsPill) kidsPill.dataset.state = match.kids ? 'yes' : 'no';
+        const musicaPill = $('editMusica');
+        if (musicaPill) musicaPill.dataset.state = match.musica ? 'yes' : 'no';
         box.hidden = true;
       };
     }

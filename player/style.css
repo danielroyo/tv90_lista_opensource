@@ -5744,6 +5744,7 @@ body:not(.fs-mode) .osd-mode {
 body:not(.fs-mode) .osd-video-title {
   bottom: 10.5%;
   left: 9.5%;
+  transform: none;
 }
 
 body:not(.fs-mode) .osd-video-title.osd-white {

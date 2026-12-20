@@ -90,8 +90,9 @@ function createDeadLinksService({ listaRepo, fontesRepo, ytdlpService, log }) {
     }
     const ids = [...idSet];
     const deadFound = [];
+    const deadFoundSet = new Set();
+    const okIds = new Set();
     const deadReasons = {};
-    const prevStrikes = { ...(fontesRepo.getDead().strikes || {}) };
 
     deadStatus = {
       running: true,
@@ -117,11 +118,11 @@ function createDeadLinksService({ listaRepo, fontesRepo, ytdlpService, log }) {
             const r = await ytdlpService.fetchImpl(url, { signal: ctrl.signal });
             if (r.status === 401 || r.status === 403 || r.status === 404) {
               deadFound.push(vid);
+              deadFoundSet.add(vid);
               deadReasons[vid] = r.status === 404 ? 'OFFLINE' : 'EMBED_BLOCKED';
-              delete prevStrikes[vid];
               deadStatus.deadCount = deadFound.length;
             } else if (r.ok) {
-              delete prevStrikes[vid];
+              okIds.add(vid);
             }
           } catch (e) {
             // Erro transitório de rede ou cancelamento: ignora para evitar falso positivo
@@ -135,11 +136,31 @@ function createDeadLinksService({ listaRepo, fontesRepo, ytdlpService, log }) {
 
       await Promise.all(Array.from({ length: Math.min(concurrency, ids.length) }, worker));
       const nowIso = new Date().toISOString();
+      const currentDead = fontesRepo.getDead() || {};
+      const mergedDeadSet = new Set();
+      const mergedReasons = {};
+      const currentReasons = currentDead.reasons || {};
+
+      for (const vid of (currentDead.deadIds || [])) {
+        if (!okIds.has(vid)) {
+          mergedDeadSet.add(vid);
+          if (currentReasons[vid]) mergedReasons[vid] = currentReasons[vid];
+        }
+      }
+      for (const vid of deadFound) {
+        mergedDeadSet.add(vid);
+        if (deadReasons[vid]) mergedReasons[vid] = deadReasons[vid];
+      }
+      const mergedStrikes = { ...(currentDead.strikes || {}) };
+      for (const vid of okIds) delete mergedStrikes[vid];
+      for (const vid of deadFoundSet) delete mergedStrikes[vid];
+
+      const mergedDeadIds = [...mergedDeadSet];
       fontesRepo.setDead({
         checkedAt: nowIso,
-        deadIds: deadFound,
-        reasons: deadReasons,
-        strikes: prevStrikes
+        deadIds: mergedDeadIds,
+        reasons: mergedReasons,
+        strikes: mergedStrikes
       });
       await fontesRepo.saveDead({ silent: true });
 
@@ -150,12 +171,12 @@ function createDeadLinksService({ listaRepo, fontesRepo, ytdlpService, log }) {
         cancelled: wasCancelled,
         checked: deadStatus.checked,
         total: ids.length,
-        deadCount: deadFound.length,
-        deadIds: deadFound,
-        reasons: deadReasons,
+        deadCount: mergedDeadIds.length,
+        deadIds: mergedDeadIds,
+        reasons: mergedReasons,
         checkedAt: nowIso
       };
-      log(`checagem de links ${wasCancelled ? 'interrompida' : 'concluída'}: ${deadFound.length} erros de ${deadStatus.checked}/${ids.length}`);
+      log(`checagem de links ${wasCancelled ? 'interrompida' : 'concluída'}: ${deadFound.length} novos erros (${mergedDeadIds.length} total) de ${deadStatus.checked}/${ids.length}`);
     })().catch((err) => {
       log('erro fatal startDeadCheck:', (err && err.message) || err);
       deadCancelRequested = false;

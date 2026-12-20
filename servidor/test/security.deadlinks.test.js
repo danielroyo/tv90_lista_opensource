@@ -190,3 +190,76 @@ test('/healthz e compressão Brotli/Gzip nos endpoints estáticos e catálogo', 
   const decompressed = zlib.brotliDecompressSync(brRes.buf).toString('utf8');
   assert.match(decompressed, /TV90_LIBRARY_JSON/);
 });
+
+test('Lote 1: path traversal %5c, arquivos sensíveis, ReDoS aninhado e rate-limit /ponte/create', async (t) => {
+  const ctx = await startTestServer();
+  t.after(() => ctx.close());
+
+  const http = require('http');
+  const rawGet = (rawPath) => new Promise((resolve, reject) => {
+    const u = new URL(ctx.baseUrl);
+    const req = http.request({ hostname: u.hostname, port: u.port, path: rawPath, method: 'GET' }, (res) => {
+      res.resume();
+      res.on('end', () => resolve(res.statusCode));
+    });
+    req.on('error', reject);
+    req.end();
+  });
+
+  assert.equal(await rawGet('/servidor%5cserver.js'), 404);
+  assert.equal(await rawGet('/%5cdata%5csalas.json'), 404);
+  assert.equal(await rawGet('/tv90_lista_completa.json'), 404);
+  assert.equal(await rawGet('/Dockerfile'), 404);
+  assert.equal(await rawGet('/docker-compose.yml'), 404);
+  assert.equal(await rawGet('/Previsao/room-bg.webp'), 404);
+
+  const rRedos = await ctx.request(`/api/review?paginated=1&q=${encodeURIComponent('((a+))+')}&regex=1`);
+  assert.equal(rRedos.status, 200);
+  assert.ok(rRedos.data.searchError, 'Deve rejeitar regex com quantificador aninhado');
+
+  const c1 = await ctx.request('/ponte/create', { method: 'POST', body: {} });
+  const c2 = await ctx.request('/ponte/create', { method: 'POST', body: {} });
+  assert.equal(c1.status, 200);
+  assert.equal(c2.status, 200);
+  assert.notEqual(c1.data.k, c2.data.k, 'Não deve reaproveitar sala/segredo k por IP');
+  let got429 = false;
+  for (let i = 0; i < 20; i++) {
+    const cr = await ctx.request('/ponte/create', { method: 'POST', body: {} });
+    if (cr.status === 429) {
+      got429 = true;
+      assert.ok(cr.headers.get('retry-after'));
+      break;
+    }
+  }
+  assert.equal(got429, true, 'POST /ponte/create deve retornar 429 ao exceder rate-limit');
+});
+
+test('Lote 1: cancelar dead-check preserva deadIds anteriores', async (t) => {
+  const ctx = await startTestServer({
+    deps: {
+      fetchFn: async (url) => {
+        if (String(url).includes('vidCultura1')) {
+          return { ok: false, status: 404 };
+        }
+        await new Promise(r => setTimeout(r, 80));
+        return { ok: true, status: 200 };
+      }
+    }
+  });
+  t.after(() => ctx.close());
+
+  const rep = await ctx.request('/api/lista/dead-report', {
+    method: 'POST',
+    body: { id: 'vidCultura1', reason: 'errorCode 100' }
+  });
+  assert.equal(rep.data.dead, true);
+
+  const start = await ctx.request('/api/lista/dead-check', { method: 'POST', body: {} });
+  assert.equal(start.status, 202);
+  const cancel = await ctx.request('/api/lista/dead-check', { method: 'DELETE' });
+  assert.equal(cancel.status, 200);
+
+  await new Promise(r => setTimeout(r, 150));
+  const after = await ctx.request('/api/lista/dead-check');
+  assert.equal(after.data.deadIds.includes('vidCultura1'), true, 'deadId prévio deve ser preservado após cancelamento');
+});

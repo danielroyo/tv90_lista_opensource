@@ -2,13 +2,56 @@ import { $, normStr } from './dom.js';
 
 const REDOS_PATTERNS = [
   /(\+|\*|\{\d+,?\d*\})\s*\)\s*(\+|\*|\{\d+,?\d*\})/,
-  /\(\s*[^)]*\|[^)]*\)\s*(\+|\*|\{\d+,?\d*\})/
+  /\(\s*[^)]*\|[^)]*\)\s*(\+|\*|\{\d+,?\d*\})/,
+  /\([^)]*(?:\+|\*|\{\d+,?\d*\})[^)]*\)\s*(?:\+|\*|\{\d+,?\d*\})/,
+  /(?:\.\*|\.\+).*?(?:\.\*|\.\+).*?(?:\.\*|\.\+)/
 ];
 
 export function isUnsafeRegex(pattern) {
   const s = String(pattern || '');
   if (s.length > 200) return true;
-  return REDOS_PATTERNS.some(rx => rx.test(s));
+  if (REDOS_PATTERNS.some(rx => rx.test(s))) return true;
+  const braces = s.match(/\{\d+(?:,\d*)?\}/g);
+  if (braces) {
+    for (const b of braces) {
+      const nums = b.slice(1, -1).split(',').filter(Boolean).map(Number);
+      if (nums.some(n => n > 50)) return true;
+    }
+  }
+  const stack = [];
+  let inClass = false;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (ch === '\\') { i++; continue; }
+    if (ch === '[') { inClass = true; continue; }
+    if (ch === ']' && inClass) { inClass = false; continue; }
+    if (inClass) continue;
+    if (ch === '(') {
+      stack.push({ hasQuant: false, hasAlt: false });
+    } else if (ch === '|') {
+      if (stack.length) stack[stack.length - 1].hasAlt = true;
+    } else if (ch === '+' || ch === '*' || ch === '{') {
+      if (stack.length) stack[stack.length - 1].hasQuant = true;
+    } else if (ch === ')' && stack.length) {
+      const grp = stack.pop();
+      let j = i + 1;
+      while (j < s.length && /\s/.test(s[j])) j++;
+      const next = s[j];
+      const hasOuterQuant = next === '+' || next === '*' || next === '{';
+      if (hasOuterQuant && (grp.hasQuant || grp.hasAlt)) return true;
+      if (stack.length && (grp.hasQuant || hasOuterQuant)) {
+        stack[stack.length - 1].hasQuant = true;
+      }
+    }
+  }
+  return false;
+}
+
+function normalizeRegexPattern(raw) {
+  return String(raw || '').replace(/\\[DSWB]|[^\\]+|\\/g, (tok) => {
+    if (tok === '\\D' || tok === '\\S' || tok === '\\W' || tok === '\\B') return tok;
+    return normStr(tok);
+  });
 }
 
 export function compileSearch(query, isRegex) {
@@ -16,7 +59,7 @@ export function compileSearch(query, isRegex) {
   if (!raw) return { match: () => true, matchNorm: () => true, error: null };
 
   if (isRegex) {
-    const normalizedPattern = normStr(raw);
+    const normalizedPattern = normalizeRegexPattern(raw);
     if (isUnsafeRegex(normalizedPattern)) {
       return {
         match: () => false,
@@ -170,6 +213,14 @@ export function bindDurationPopover({ btnId, popId, minId, maxId, applyId, onApp
     maxInp.value = '';
     close();
   };
+
+  pop.querySelectorAll('.dur-pop-presets button').forEach((b) => {
+    b.addEventListener('click', () => {
+      minInp.value = b.dataset.dmin || '';
+      maxInp.value = b.dataset.dmax || '';
+      apply();
+    });
+  });
 
   applyBtn.addEventListener('click', apply);
   [minInp, maxInp].forEach((inp) => inp.addEventListener('keydown', (e) => {

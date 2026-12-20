@@ -50,6 +50,23 @@ function parseImportUrls(input) {
 
 function createYtdlpService({ deps = {} } = {}) {
   const fetchImpl = deps.fetchFn || globalThis.fetch;
+  const maxConcurrent = Math.max(1, Number(deps.maxConcurrent) || 4);
+  let activeYtDlp = 0;
+  const ytDlpQueue = [];
+
+  async function withYtDlpSlot(fn) {
+    if (activeYtDlp >= maxConcurrent) {
+      await new Promise((resolve) => ytDlpQueue.push(resolve));
+    }
+    activeYtDlp++;
+    try {
+      return await fn();
+    } finally {
+      activeYtDlp--;
+      const next = ytDlpQueue.shift();
+      if (next) next();
+    }
+  }
 
   function assertAllowedUrl(url) {
     if (!isAllowedYouTubeUrl(url)) {
@@ -139,7 +156,7 @@ function createYtdlpService({ deps = {} } = {}) {
       return deps.runYtDlp(url, maxItems);
     }
     const hardCap = maxItems > 0 ? maxItems : 5000;
-    return new Promise((resolve, reject) => {
+    return withYtDlpSlot(() => new Promise((resolve, reject) => {
       const args = [
         '--flat-playlist', '--dump-json', '--no-warnings', '--ignore-errors',
         '--extractor-args', 'youtube:lang=pt',
@@ -196,7 +213,7 @@ function createYtdlpService({ deps = {} } = {}) {
         }
         resolve(entries);
       });
-    });
+    }));
   }
 
   async function runYtDlpMeta(url) {
@@ -204,7 +221,7 @@ function createYtdlpService({ deps = {} } = {}) {
     if (typeof deps.runYtDlpMeta === 'function') {
       return deps.runYtDlpMeta(url);
     }
-    return new Promise((resolve, reject) => {
+    return withYtDlpSlot(() => new Promise((resolve, reject) => {
       const args = [
         '--flat-playlist', '--playlist-items', '1', '--dump-single-json', '--no-warnings', '--ignore-errors',
         '--extractor-args', 'youtube:lang=pt',
@@ -254,7 +271,7 @@ function createYtdlpService({ deps = {} } = {}) {
           reject(new Error('JSON inválido do yt-dlp meta'));
         }
       });
-    });
+    }));
   }
 
   return {

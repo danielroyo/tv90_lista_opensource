@@ -124,7 +124,16 @@ async function sendStaticFile(res, req, filePath, extraHeaders) {
   headers['Content-Length'] = st.size;
   res.writeHead(200, headers);
   if (req.method === 'HEAD') return res.end();
-  fs.createReadStream(filePath).pipe(res);
+  const stream = fs.createReadStream(filePath);
+  stream.on('error', () => {
+    if (!res.headersSent) {
+      sendNotFound(res);
+    } else {
+      res.destroy();
+    }
+  });
+  res.on('close', () => stream.destroy());
+  stream.pipe(res);
 }
 
 module.exports = {

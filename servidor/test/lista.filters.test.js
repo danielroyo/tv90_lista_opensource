@@ -69,8 +69,9 @@ test('lista/utils/filters.js: busca sem acento (texto + Regex), negação, frase
   const cRxAccent = compileSearch('Rá-Tim-Bum', true);
   assert.equal(cRxAccent.match('Castelo Ra-Tim-Bum'), true);
 
-  // Proteção anti-ReDoS
+  // Proteção anti-ReDoS (incluindo grupos aninhados) e preservação de \D/\S/\W
   assert.equal(isUnsafeRegex('(a+)+$'), true);
+  assert.equal(isUnsafeRegex('((a+))+'), true);
   assert.equal(isUnsafeRegex('(foo|foobar)+'), true);
   assert.equal(isUnsafeRegex('a'.repeat(205)), true);
   assert.equal(isUnsafeRegex('chaves|chapolin'), false);
@@ -78,6 +79,11 @@ test('lista/utils/filters.js: busca sem acento (texto + Regex), negação, frase
   const cRedos = compileSearch('(a+)+$', true);
   assert.ok(cRedos.error);
   assert.equal(cRedos.match('aaaaaaaaaaaaaaaaaa!'), false);
+
+  const cNonDigit = compileSearch('^\\D+$', true);
+  assert.equal(cNonDigit.error, null);
+  assert.equal(cNonDigit.match('Chaves'), true);
+  assert.equal(cNonDigit.match('12345'), false);
 
   // Filtros auxiliares
   assert.equal(dayMatches('SEG_A_SEX', 'QUA'), true);

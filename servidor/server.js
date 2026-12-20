@@ -96,7 +96,15 @@ function createApp(opts = {}) {
   registerStaticRoutes(router, { siteDir, listaRepo });
 
   const server = http.createServer((req, res) => {
-    router.handle(req, res);
+    Promise.resolve(router.handle(req, res)).catch((err) => {
+      log('erro HTTP não tratado:', (err && err.message) || err);
+      if (!res.headersSent) {
+        res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ ok: false, erro: 'erro interno' }));
+      } else {
+        res.destroy();
+      }
+    });
   });
 
   const ponteHub = attachPonteWebSocket({ server, salasRepo, log });

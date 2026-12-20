@@ -7,6 +7,7 @@ const { getClientIp, createRateLimiter } = require('../http/security');
 
 function registerPonteRoutes(router, { salasRepo, log, rateLimitMax = 15, rateLimitWindowMs = 60000 }) {
   const codeLimiter = createRateLimiter({ windowMs: rateLimitWindowMs, max: rateLimitMax });
+  const createLimiter = createRateLimiter({ windowMs: rateLimitWindowMs, max: rateLimitMax });
 
   router.add('GET', '/ponte/code', ({ req, res, url }) => {
     const ip = getClientIp(req);
@@ -35,8 +36,18 @@ function registerPonteRoutes(router, { salasRepo, log, rateLimitMax = 15, rateLi
   });
 
   router.add('POST', '/ponte/create', async ({ req, res }) => {
-    await parseJsonBody(req, { maxBytes: BODY_LIMITS.SMALL });
     const ip = getClientIp(req);
+    const check = createLimiter.check(ip);
+    if (!check.allowed) {
+      return sendJson(
+        res,
+        429,
+        { ok: false, erro: 'Muitas criações de sala, aguarde um minuto' },
+        req,
+        { 'Retry-After': String(check.retryAfterSec) }
+      );
+    }
+    await parseJsonBody(req, { maxBytes: BODY_LIMITS.SMALL });
     const s = salasRepo.criaOuReaproveitaSala(ip);
     log(`sala ${s.code} (${s.t.slice(0, 6)}…) para ${ip}`);
     return sendJson(res, 200, { t: s.t, k: s.k, code: s.code }, req);

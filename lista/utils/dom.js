@@ -231,7 +231,18 @@ export function attachAutocomplete(inputEl, getOptions, onPick) {
       hideAc();
       if (onPick && val !== undefined) onPick(val);
     } else if (e.key === 'Escape') {
+      e.stopPropagation();
       hideAc();
     }
   });
+}
+
+export function safeHttpUrl(url) {
+  const s = String(url || '').trim();
+  if (!s) return '#';
+  try {
+    const u = new URL(s);
+    if (u.protocol === 'http:' || u.protocol === 'https:') return u.href;
+  } catch (e) {}
+  return '#';
 }

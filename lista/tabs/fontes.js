@@ -9,7 +9,8 @@ import {
   esc,
   horarioClass,
   horarioShort,
-  ptCollator
+  ptCollator,
+  safeHttpUrl
 } from '../utils/dom.js';
 import { compileSearch, setSearchErrorUI } from '../utils/filters.js';
 import { syncSelectionUI } from '../utils/table.js';
@@ -295,7 +296,7 @@ export function renderFontesTable() {
     return `<tr class="${chk ? 'selected' : ''}" data-id="${esc(s.id)}">
       <td class="col-check"><input type="checkbox" class="src-chk" ${chk ? 'checked' : ''}></td>
       <td class="title-cell">
-        <div><a class="yt-chan-link" href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.name)}</a></div>
+        <div><a class="yt-chan-link" href="${esc(safeHttpUrl(s.url))}" target="_blank" rel="noopener noreferrer">${esc(s.name)}</a></div>
         ${showSubTitle}
       </td>
       <td><button type="button" class="src-toggle-status ${isOn ? 'badge-status-on' : 'badge-status-off'}" title="Clique para ativar/desativar">${isOn ? 'Ativa' : 'Inativa'}</button></td>
@@ -482,12 +483,11 @@ export function initFontesTab() {
   });
 
   $('btnSyncAll').addEventListener('click', async () => {
-    const ids = fState.selected.size > 0
-      ? [...fState.selected]
-      : fState.sources.map(s => s.id);
-    if (!ids.length) return;
+    const hasSelection = fState.selected.size > 0;
+    const payload = hasSelection ? { sourceIds: [...fState.selected] } : {};
+    if (!hasSelection && !fState.sources.some(s => s.enabled !== false)) return;
     try {
-      await apiPost('/api/fontes/sync', { sourceIds: ids });
+      await apiPost('/api/fontes/sync', payload);
       loadFontesTab();
     } catch (err) {
       alert('Erro ao sincronizar: ' + err.message);

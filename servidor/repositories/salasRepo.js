@@ -49,12 +49,18 @@ function createSalasRepo({ dataFile, store, log }) {
     log(`salas carregadas: ${salas.size}`);
   }
 
+  const MAX_SALAS = 200;
+
   function novoCodigo() {
     for (let i = 0; i < 200; i++) {
       const c = String(crypto.randomInt(1000, 10000));
       if (!codigos.has(c)) return c;
     }
-    return String(crypto.randomInt(100000, 1000000));
+    for (let i = 0; i < 500; i++) {
+      const c = String(crypto.randomInt(100000, 1000000));
+      if (!codigos.has(c)) return c;
+    }
+    return String(Date.now()).slice(-8);
   }
 
   function apagaSala(s) {
@@ -65,16 +71,15 @@ function createSalasRepo({ dataFile, store, log }) {
   }
 
   function criaOuReaproveitaSala(ip) {
-    let reaproveita = null;
-    for (const s of salas.values()) {
-      if (s.ip === ip && !s.tv && (!reaproveita || s.uso > reaproveita.uso)) {
-        reaproveita = s;
+    if (salas.size >= MAX_SALAS) {
+      let oldestIdle = null;
+      let oldestAny = null;
+      for (const existing of salas.values()) {
+        if (!oldestAny || existing.uso < oldestAny.uso) oldestAny = existing;
+        if (!existing.tv && (!oldestIdle || existing.uso < oldestIdle.uso)) oldestIdle = existing;
       }
-    }
-    if (reaproveita) {
-      reaproveita.uso = Date.now();
-      scheduleSave();
-      return reaproveita;
+      const victim = oldestIdle || oldestAny;
+      if (victim) apagaSala(victim);
     }
     const s = {
       t: rnd(12),

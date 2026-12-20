@@ -1,6 +1,6 @@
 import { apiPost } from '../core/api.js';
 import { emit, on, state } from '../core/state.js';
-import { $, debounce, esc, normStr, ptCollator } from '../utils/dom.js';
+import { $, debounce, esc, normStr, ptCollator, safeHttpUrl } from '../utils/dom.js';
 import { compileSearch, setSearchErrorUI } from '../utils/filters.js';
 import { syncSelectionUI } from '../utils/table.js';
 import { openPreview } from '../modals/commonModals.js';
@@ -213,11 +213,11 @@ function renderTable() {
 
     const titleHtml = it.type === 'video'
       ? `<button type="button" class="title-link yt-play" data-key="${esc(k)}" title="Assistir preview (ID: ${esc(it.id)})">${esc(it.title)}</button>`
-      : `<a class="title-link" href="${esc(it.url)}" target="_blank" rel="noopener noreferrer" title="Abrir no YouTube">${esc(it.title)}</a>`;
+      : `<a class="title-link" href="${esc(safeHttpUrl(it.url))}" target="_blank" rel="noopener noreferrer" title="Abrir no YouTube">${esc(it.title)}</a>`;
 
     const chanHtml = it.channel
       ? (it.channel_url
-        ? `<a class="yt-chan-link" href="${esc(it.channel_url)}" target="_blank" rel="noopener noreferrer" title="Abrir canal no YouTube">${esc(it.channel)}</a>`
+        ? `<a class="yt-chan-link" href="${esc(safeHttpUrl(it.channel_url))}" target="_blank" rel="noopener noreferrer" title="Abrir canal no YouTube">${esc(it.channel)}</a>`
         : esc(it.channel))
       : '—';
 
@@ -490,8 +490,10 @@ export function initBuscarTab() {
   $('btnYtDurApply').addEventListener('click', () => {
     const minRaw = $('ytDurMin').value.trim();
     const maxRaw = $('ytDurMax').value.trim();
-    const min = minRaw === '' ? null : Math.max(0, Number(minRaw));
-    const max = maxRaw === '' ? null : Math.max(0, Number(maxRaw));
+    let min = minRaw === '' ? null : Math.max(0, Number(minRaw));
+    let max = maxRaw === '' ? null : Math.max(0, Number(maxRaw));
+    if ((min !== null && Number.isNaN(min)) || (max !== null && Number.isNaN(max))) return;
+    if (min !== null && max !== null && min > max) [min, max] = [max, min];
     if (min !== null || max !== null) {
       const label = min !== null && max !== null ? `${min}–${max}m` : (min !== null ? `≥ ${min}m` : `≤ ${max}m`);
       if (!sState.filters.durations.some(d => d.label === label)) {

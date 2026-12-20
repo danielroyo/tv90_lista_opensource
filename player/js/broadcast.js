@@ -903,6 +903,7 @@ var _ytLastState = -9;
 
 function loadCurrentChannel() {
   if (!powered) return;
+  window._vcrPaused = false;
   memoSalvar();
   const ch = CHANNELS[currentChannel];
   const playerEl = document.getElementById('player');
@@ -943,8 +944,13 @@ function loadCurrentChannel() {
     preKill();
     showNoSignal(true);
     try {
-      if (typeof showOSD === 'function') showOSD('FORA DO AR · Voltamos às 05:00');
+      if (typeof showModeOsd === 'function') showModeOsd('FORA DO AR · Voltamos às 05:00');
     } catch (e) {}
+    if (typeof pendingStaticEnd === 'function') {
+      const fn = pendingStaticEnd;
+      pendingStaticEnd = null;
+      fn();
+    }
     videoStartedPlaying = true;
     return;
   }
@@ -1577,7 +1583,7 @@ function skipBrokenVideo(reason) {
   showNoSignal(true);
   setTimeout(() => {
     if (!powered) return;
-    if (currentChannel !== state.videoIndex && CHANNELS[currentChannel].name !== ch.name) return;
+    if (!CHANNELS[currentChannel] || CHANNELS[currentChannel].name !== ch.name) return;
     const prefix = currentChannel + ':';
     for (const key of Array.from(brokenVideos)) {
       if (key.startsWith(prefix)) brokenVideos.delete(key);
@@ -1685,7 +1691,7 @@ function startStalledWatchdog(videoIdLocal) {
     const gameActive = (typeof pongActive !== 'undefined' && pongActive) ||
       (typeof snakeActive !== 'undefined' && snakeActive) ||
       (typeof enduroActive !== 'undefined' && enduroActive);
-    if (gameActive) {
+    if (gameActive || window._vcrPaused) {
       lastReportedCurrentTimeAt = Date.now();
       return;
     }
@@ -1784,7 +1790,7 @@ function tv90CorrectEmbedStartIfNeeded(reportedTime, nowMs) {
 }
 
 window.addEventListener('message', (e) => {
-  if (!e.origin || (e.origin.indexOf('youtube') === -1 && e.origin.indexOf('youtu.be') === -1)) return;
+  if (!e.origin || !/^https:\/\/(?:www\.)?(?:youtube(?:-nocookie)?\.com|youtu\.be)$/i.test(e.origin)) return;
   if (typeof e.data !== 'string' && !(e.data && typeof e.data === 'object')) return;
   if (_pre && e.source && e.source === _pre.el.contentWindow) {
     preOnMessage(typeof e.data === 'string' ? e.data : JSON.stringify(e.data));
@@ -1822,7 +1828,7 @@ window.addEventListener('message', (e) => {
         const gameOn = (typeof pongActive !== 'undefined' && pongActive) ||
           (typeof snakeActive !== 'undefined' && snakeActive) ||
           (typeof enduroActive !== 'undefined' && enduroActive);
-        if (!gameOn) setTimeout(() => sendYTCommand('playVideo'), 120);
+        if (!gameOn && !window._vcrPaused) setTimeout(() => sendYTCommand('playVideo'), 120);
       }
       if (data.info === 0) {
         console.log('[Canal 90] Vídeo terminou (onStateChange), indo pro próximo');
@@ -2658,6 +2664,7 @@ function powerOff() {
   setVideoTitleText('', '');
   resetAntennas(true);
   setTimeout(() => {
+    if (powered) return;
     screen.classList.remove('collapsing');
     document.getElementById('player').innerHTML = '';
     if (typeof pongOverlay !== 'undefined' && pongOverlay) pongOverlay.classList.remove('visible');
@@ -3220,6 +3227,8 @@ const uiIco = (k) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
       const st = channelState[currentChannel];
       const curVid = (st && st.videoIndex >= 0 && ch.videos[st.videoIndex]) ? ch.videos[st.videoIndex] : null;
       if (!curVid || curVid.id !== guiaNow.videoId) {
+        if (typeof brokenVideos !== 'undefined' && brokenVideos.has(`${currentChannel}:${guiaNow.videoId}`)) return;
+        if (window.TV90 && typeof TV90.isDeadVideo === 'function' && TV90.isDeadVideo({ id: guiaNow.videoId })) return;
         loadCurrentChannel();
         return;
       }
@@ -3245,8 +3254,8 @@ const uiIco = (k) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
     } catch (e) {}
   };
 
-  if (window.TV90 && window.TV90.TimerRegistry && typeof window.TV90.TimerRegistry.setInterval === 'function') {
-    window.TV90.TimerRegistry.setInterval(tick, 15000);
+  if (window.TV90 && window.TV90.timers && typeof window.TV90.timers.setInterval === 'function') {
+    window.TV90.timers.setInterval(tick, 15000);
   } else {
     setInterval(tick, 15000);
   }

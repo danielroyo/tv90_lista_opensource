@@ -9,3 +9,8 @@ cover.png
 *.tsv
 servidor/node_modules
 servidor/data
+servidor/test
+data
+Previsao
+*.md
+.agents

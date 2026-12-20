@@ -1132,6 +1132,9 @@ let TV90_APP_CONFIG = JSON.parse(JSON.stringify(TV90_DEFAULT_APP_CONFIG));
             ...(j.config.geral || {})
           }
         };
+        if (window.TV90 && TV90.guia && typeof TV90.guia.refresh === 'function') {
+          TV90.guia.refresh();
+        }
       }
     })
     .catch(() => {});
@@ -1154,6 +1157,10 @@ function nextCommercialDelayMs() {
 function activePlaybackVideoId(chIdx) {
   if (_commercialBreak && _commercialBreak.chIdx === chIdx && _commercialBreak.video) {
     return _commercialBreak.video.id || '';
+  }
+  if (typeof _especialState !== 'undefined' && _especialState && _especialState.active && _especialState.chIdx === chIdx && Array.isArray(_especialState.queue)) {
+    const ev = _especialState.queue[_especialState.index];
+    if (ev) return (typeof ev === 'string' ? ev : ev.id) || '';
   }
   const ch = CHANNELS[chIdx];
   const st = channelState[chIdx];

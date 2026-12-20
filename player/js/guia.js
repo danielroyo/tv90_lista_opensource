@@ -215,7 +215,8 @@
 
   function findEncerramentoVideo(ch, rng) {
     if (!ch || !Array.isArray(ch.videos)) return null;
-    const pool = ch.videos.filter((v) => v && v.id && normKey(v.show_name) === 'encerramento');
+    const pool = ch.videos.filter((v) => v && v.id && normKey(v.show_name) === 'encerramento'
+      && !(window.TV90 && typeof TV90.isDeadVideo === 'function' && TV90.isDeadVideo(v)));
     if (!pool.length) return null;
     return pool[Math.floor(rng() * pool.length)];
   }

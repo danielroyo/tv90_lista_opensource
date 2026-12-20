@@ -59,11 +59,12 @@
     fetch('/ponte/code?c=' + v, { cache: 'no-store' }).then(function (r) { return r.json().then(function (j) { return [r.status, j]; }); })
       .then(function (x) {
         if (x[0] === 200 && x[1].t) location.href = '/remote/controle.html?t=' + x[1].t;
+        else if (x[0] === 429) { erro.textContent = (x[1] && x[1].erro) || 'Muitas tentativas, aguarde um minuto.'; ir.disabled = false; }
         else { erro.textContent = 'Código não encontrado. Confira o número na TV.'; ir.disabled = false; }
       })
       .catch(function () { erro.textContent = 'Sem conexão com o servidor.'; ir.disabled = false; });
   });
-  if (q && q.length >= 4) document.getElementById('f').requestSubmit();
+  if (q && c.value.length >= 4) document.getElementById('f').requestSubmit();
 })();
 </script>
 </body>

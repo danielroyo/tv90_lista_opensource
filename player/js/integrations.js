@@ -1059,10 +1059,11 @@ const SALA_MODE = (function() {
 
   function pairBoxHtml(big) {
     if (!PAIR.code) return '<div class="sala-pair"><div class="sala-pair-txt">Gerando código…</div></div>';
-    return `<div class="sala-pair${big ? ' big' : ''}"><img class="sala-pair-qr" src="${PAIR.qr}" alt="QR code">` +
-      `<div class="sala-pair-txt">Aponte a câmera do celular<br>ou acesse <b>${PAIR.host}</b><br>e digite o código:` +
-      `<div class="sala-pair-code">${PAIR.code}</div>` +
-      (big ? `<div class="sala-pair-n">${PAIR.n ? 'Celulares conectados: ' + PAIR.n : 'Nenhum celular conectado'}</div>` : '') +
+    const escP = (s) => String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    return `<div class="sala-pair${big ? ' big' : ''}"><img class="sala-pair-qr" src="${escP(PAIR.qr)}" alt="QR code">` +
+      `<div class="sala-pair-txt">Aponte a câmera do celular<br>ou acesse <b>${escP(PAIR.host)}</b><br>e digite o código:` +
+      `<div class="sala-pair-code">${escP(PAIR.code)}</div>` +
+      (big ? `<div class="sala-pair-n">${PAIR.n ? 'Celulares conectados: ' + Number(PAIR.n) : 'Nenhum celular conectado'}</div>` : '') +
       `</div></div>`;
   }
 
@@ -1228,10 +1229,14 @@ const SALA_MODE = (function() {
         if (typeof j.n === 'number') pairCount(j.n);
         pairCmds(j.cmds);
       };
-      ws.onclose = ws.onerror = () => {
+      ws.onclose = (ev) => {
         if (PAIR.ws !== ws) return;
         PAIR.ws = null;
+        if (ev && (ev.code === 4000 || ev.code === 4410)) return;
         falhou();
+      };
+      ws.onerror = () => {
+        try { ws.close(); } catch (e) {}
       };
     };
     abre();
@@ -2451,7 +2456,7 @@ const SALA_MODE = (function() {
           return;
         }
         tuneToChannelNumber(num);
-        naveganteOk();
+        if (typeof naveganteOk === 'function') naveganteOk();
       };
       if (nums.includes(n)) {
         tune(n);

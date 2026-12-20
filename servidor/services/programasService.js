@@ -204,8 +204,13 @@ function createProgramasService({ programasRepo, listaRepo, fontesRepo }) {
     for (const p of all) {
       const pid = makeProgramId(p.emissora, p.nome);
       if (!ids.has(pid)) {
-        const k = makeProgramKey(p.emissora, p.nome);
-        seenKeys.add(k);
+        seenKeys.add(makeProgramKey(p.emissora, p.nome));
+      }
+    }
+
+    for (const p of all) {
+      const pid = makeProgramId(p.emissora, p.nome);
+      if (!ids.has(pid)) {
         next.push(p);
         continue;
       }
@@ -215,7 +220,8 @@ function createProgramasService({ programasRepo, listaRepo, fontesRepo }) {
         tipo: patch.tipo !== undefined ? patch.tipo : p.tipo,
         dia: patch.dia !== undefined ? patch.dia : p.dia,
         horarios: patch.horarios !== undefined ? patch.horarios : p.horarios,
-        kids: patch.kids !== undefined ? !!patch.kids : p.kids
+        kids: patch.kids !== undefined ? !!patch.kids : p.kids,
+        musica: patch.musica !== undefined ? !!patch.musica : !!p.musica
       }) || p;
 
       const k = makeProgramKey(merged.emissora, merged.nome);

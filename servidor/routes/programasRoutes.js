@@ -9,9 +9,13 @@ function registerProgramasRoutes(router, { programasService }) {
     return sendJson(res, 200, { items: programasService.list() }, req);
   });
 
-  router.add('GET', '/api/programas/export', ({ res }) => {
+  router.add('GET', '/api/programas/export', ({ req, res }) => {
     const body = JSON.stringify(programasService.exportRaw(), null, 2);
-    return sendDownload(res, 'programas.json', 'application/json; charset=utf-8', body);
+    return sendDownload(res, req, {
+      filename: 'programas.json',
+      contentType: 'application/json; charset=utf-8',
+      buffer: body
+    });
   });
 
   router.add('POST', '/api/programas', async ({ req, res }) => {

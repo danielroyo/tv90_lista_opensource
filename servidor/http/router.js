@@ -41,7 +41,12 @@ function createRouter({ log }) {
   }
 
   async function handle(req, res) {
-    const url = new URL(req.url, 'http://localhost');
+    let url;
+    try {
+      url = new URL(req.url, 'http://localhost');
+    } catch (e) {
+      return sendNotFound(res);
+    }
     let pathname;
     try {
       pathname = decodeURIComponent(url.pathname);

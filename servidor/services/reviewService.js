@@ -8,12 +8,56 @@ const ptCollator = new Intl.Collator('pt-BR', { sensitivity: 'base' });
 
 const REDOS_PATTERNS = [
   /(\+|\*|\{\d+,?\d*\})\s*\)\s*(\+|\*|\{\d+,?\d*\})/,
-  /\(\s*[^)]*\|[^)]*\)\s*(\+|\*|\{\d+,?\d*\})/
+  /\(\s*[^)]*\|[^)]*\)\s*(\+|\*|\{\d+,?\d*\})/,
+  /\([^)]*(?:\+|\*|\{\d+,?\d*\})[^)]*\)\s*(?:\+|\*|\{\d+,?\d*\})/,
+  /(?:\.\*|\.\+).*?(?:\.\*|\.\+).*?(?:\.\*|\.\+)/
 ];
 
 function isUnsafeRegex(pattern) {
   if (pattern.length > 200) return true;
-  return REDOS_PATTERNS.some(rx => rx.test(pattern));
+  if (REDOS_PATTERNS.some(rx => rx.test(pattern))) return true;
+  const braces = pattern.match(/\{\d+(?:,\d*)?\}/g);
+  if (braces) {
+    for (const b of braces) {
+      const nums = b.slice(1, -1).split(',').filter(Boolean).map(Number);
+      if (nums.some(n => n > 50)) return true;
+    }
+  }
+  // Detecta quantificador em grupo que contém quantificador interno ou alternância (inclusive aninhados)
+  const stack = [];
+  let inClass = false;
+  for (let i = 0; i < pattern.length; i++) {
+    const ch = pattern[i];
+    if (ch === '\\') { i++; continue; }
+    if (ch === '[') { inClass = true; continue; }
+    if (ch === ']' && inClass) { inClass = false; continue; }
+    if (inClass) continue;
+    if (ch === '(') {
+      stack.push({ hasQuant: false, hasAlt: false });
+    } else if (ch === '|') {
+      if (stack.length) stack[stack.length - 1].hasAlt = true;
+    } else if (ch === '+' || ch === '*' || ch === '{') {
+      if (stack.length) stack[stack.length - 1].hasQuant = true;
+    } else if (ch === ')' && stack.length) {
+      const grp = stack.pop();
+      let j = i + 1;
+      while (j < pattern.length && /\s/.test(pattern[j])) j++;
+      const next = pattern[j];
+      const hasOuterQuant = next === '+' || next === '*' || next === '{';
+      if (hasOuterQuant && (grp.hasQuant || grp.hasAlt)) return true;
+      if (stack.length && (grp.hasQuant || hasOuterQuant)) {
+        stack[stack.length - 1].hasQuant = true;
+      }
+    }
+  }
+  return false;
+}
+
+function normalizeRegexPattern(raw) {
+  return String(raw || '').replace(/\\[DSWB]|[^\\]+|\\/g, (tok) => {
+    if (tok === '\\D' || tok === '\\S' || tok === '\\W' || tok === '\\B') return tok;
+    return normText(tok);
+  });
 }
 
 function compileSearchServer(query, isRegex) {
@@ -21,7 +65,7 @@ function compileSearchServer(query, isRegex) {
   if (!raw) return { match: () => true, error: null };
 
   if (isRegex) {
-    const normalizedPattern = normText(raw);
+    const normalizedPattern = normalizeRegexPattern(raw);
     if (isUnsafeRegex(normalizedPattern)) {
       return { match: () => false, error: 'Regex muito complexo (risco de travamento)' };
     }

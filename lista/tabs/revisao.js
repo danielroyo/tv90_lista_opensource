@@ -106,6 +106,12 @@ function scheduleInlineSave(tr, item, delayMs = 350) {
   pendingInlineSaves.set(item.id, { timer, payload });
 }
 
+function cancelPendingInlineSave(id) {
+  const entry = pendingInlineSaves.get(id);
+  if (entry && entry.timer) clearTimeout(entry.timer);
+  pendingInlineSaves.delete(id);
+}
+
 async function flushPendingInlineSaves() {
   if (!pendingInlineSaves.size) return;
   const tasks = [];
@@ -349,6 +355,24 @@ function renderRevTable() {
 
 export async function loadReviewTab() {
   await flushPendingInlineSaves();
+  const filterSig = JSON.stringify({
+    mode: rState.mode,
+    q: rState.filters.search.trim(),
+    regex: rState.filters.searchRegex,
+    alertOnly: rState.filters.alertOnly,
+    durations: rState.filters.durations,
+    programas: rState.filters.programas,
+    tipos: rState.filters.tipos,
+    canais: rState.filters.canais,
+    dias: rState.filters.dias,
+    horarios: rState.filters.horarios,
+    flags: rState.filters.flags,
+    sources: rState.filters.sources
+  });
+  if (rState._lastFilterSig !== undefined && rState._lastFilterSig !== filterSig) {
+    rState.selected.clear();
+  }
+  rState._lastFilterSig = filterSig;
   const seq = ++rState.loadSeq;
   renderRevPills();
   try {
@@ -746,14 +770,14 @@ export function initRevisaoTab({ onRefreshCatalog }) {
           reviewMode: 'pending',
           initialData: readRowPayload(tr, item),
           onApprove: async (payload) => {
-            pendingInlineSaves.delete(id);
+            cancelPendingInlineSave(id);
             await apiPost('/api/review/approve', { items: [payload] });
             rState.selected.delete(id);
             await Promise.all([loadReviewTab(), onRefreshCatalog()]);
             emit('fontes:refresh');
           },
           onIgnore: async () => {
-            pendingInlineSaves.delete(id);
+            cancelPendingInlineSave(id);
             await apiPost('/api/review/ignore', { ids: [id] });
             rState.selected.delete(id);
             await loadReviewTab();
@@ -761,7 +785,7 @@ export function initRevisaoTab({ onRefreshCatalog }) {
           },
           onDelete: () => {
             confirmDelete(`Excluir "${item.title || item.id}" direto da fila de revisão (sem enviar para Ignorados)?`, async () => {
-              pendingInlineSaves.delete(id);
+              cancelPendingInlineSave(id);
               await apiDelete('/api/review/pending', { ids: [id] });
               rState.selected.delete(id);
               await loadReviewTab();
@@ -774,7 +798,7 @@ export function initRevisaoTab({ onRefreshCatalog }) {
       }
     } else if (e.target.closest('.rev-approve')) {
       try {
-        pendingInlineSaves.delete(id);
+        cancelPendingInlineSave(id);
         await apiPost('/api/review/approve', { items: [readRowPayload(tr, item)] });
         rState.selected.delete(id);
         await Promise.all([loadReviewTab(), onRefreshCatalog()]);
@@ -784,7 +808,7 @@ export function initRevisaoTab({ onRefreshCatalog }) {
       }
     } else if (e.target.closest('.rev-ignore')) {
       try {
-        pendingInlineSaves.delete(id);
+        cancelPendingInlineSave(id);
         await apiPost('/api/review/ignore', { ids: [id] });
         rState.selected.delete(id);
         await loadReviewTab();
@@ -794,7 +818,7 @@ export function initRevisaoTab({ onRefreshCatalog }) {
       }
     } else if (e.target.closest('.rev-del-direct')) {
       confirmDelete(`Excluir "${item.title || item.id}" direto da fila de revisão (sem enviar para Ignorados)?`, async () => {
-        pendingInlineSaves.delete(id);
+        cancelPendingInlineSave(id);
         await apiDelete('/api/review/pending', { ids: [id] });
         rState.selected.delete(id);
         await loadReviewTab();

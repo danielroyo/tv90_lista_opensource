@@ -13,7 +13,9 @@ const {
 } = require('../http/response');
 
 function resolveSafeStaticPath(baseDir, relPathname) {
-  const cleanRel = String(relPathname || '').replace(/^\/+/, '');
+  const raw = String(relPathname || '');
+  if (raw.includes('\\') || raw.includes('\0')) return null;
+  const cleanRel = raw.replace(/^\/+/, '');
   if (!cleanRel) return null;
   if (cleanRel.split('/').some(seg => !seg || seg.startsWith('.'))) return null;
   const resolved = path.resolve(baseDir, cleanRel);
@@ -139,7 +141,10 @@ function registerStaticRoutes(router, { siteDir, listaRepo }) {
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       return sendNotFound(res);
     }
-    if (/^\/(servidor|node_modules|data)(\/|$)/i.test(pathname)) {
+    if (/^\/(servidor|node_modules|data|previsao)(\/|$)/i.test(pathname)) {
+      return sendNotFound(res);
+    }
+    if (/^\/(tv90_lista_completa\.json|tv90_lista_v2\.tsv|dockerfile|docker-compose\.yml)$/i.test(pathname)) {
       return sendNotFound(res);
     }
     const targetFile = resolveSafeStaticPath(siteDir, pathname);

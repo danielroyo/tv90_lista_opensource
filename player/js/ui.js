@@ -935,7 +935,7 @@ function handleMenuAction(action) {
         srvClicks++;
         if (srvClicks >= 20) {
           srvClicks = 0;
-          if (ACHIEVEMENTS.some((a) => a.id === 'tecnico')) unlockAchievement('tecnico');
+          if (typeof ACHIEVEMENTS !== 'undefined' && ACHIEVEMENTS.some((a) => a.id === 'tecnico')) unlockAchievement('tecnico');
           srvBarsStart();
           setTimeout(() => {
             srvBarsStop();
@@ -1237,7 +1237,7 @@ function pressDigit(digit) {
     if (digitBuffer === '90') {
       digitBuffer = '';
       tuneToC90();
-      naveganteOk();
+      if (typeof naveganteOk === 'function') naveganteOk();
       return;
     }
     if (digitBuffer === String(EGG_NUM)) {
@@ -1375,7 +1375,7 @@ function enterFullscreenForGameIfMobile() {
     const isFsNow = !!(document.fullscreenElement || document.webkitFullscreenElement || document.msFullscreenElement);
     if (isFsNow) {
       tryLockLandscape();
-      gameFsCountdown();
+      if (typeof gameFsCountdown === 'function') gameFsCountdown();
     }
   };
   document.addEventListener('fullscreenchange', onFsEnter, {
@@ -1506,6 +1506,9 @@ document.addEventListener('msfullscreenchange', syncFullscreenClass);
 
 document.addEventListener('keydown', (e) => {
   if (e.repeat) return;
+  if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (window.TV90 && TV90.guia && typeof TV90.guia.isGuiaOpen === 'function' && TV90.guia.isGuiaOpen()) return;
   if (document.querySelector('.info-modal-backdrop.show') && e.key !== 'Escape') return;
   if (e.key >= '0' && e.key <= '9') {
     e.preventDefault();
@@ -1554,20 +1557,10 @@ document.addEventListener('keydown', (e) => {
       e.preventDefault();
       togglePower();
       break;
-    case 'f':
-    case 'F':
-      e.preventDefault();
-      toggleFullscreen();
-      break;
-    case 't':
-    case 'T':
-      e.preventDefault();
-      toggleFullscreen();
-      break;
     case 'Escape':
       e.preventDefault();
       if (menuOpen) {
-        const backBtn = menuEl.querySelector('.lm-back') || menuEl.querySelector('.menu-back');
+        const backBtn = menuEl.querySelector('.um-back') || menuEl.querySelector('.lm-back') || menuEl.querySelector('.menu-back');
         if (backBtn) backBtn.click();
         else closeMenu();
       }

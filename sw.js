@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME = 'tv90-shell-v2';
+const CACHE_NAME = 'tv90-shell-v3';
 const SHELL_ASSETS = [
   '/',
   '/index.html',
@@ -65,12 +65,12 @@ self.addEventListener('fetch', (event) => {
       caches.match(req).then((cached) => {
         if (cached) return cached;
         return fetch(req).then((res) => {
-          if (res && res.ok) {
+          if (res && res.ok && !res.redirected) {
             const copy = res.clone();
             caches.open(CACHE_NAME).then((cache) => cache.put(req, copy)).catch(() => {});
           }
           return res;
-        });
+        }).catch(() => new Response('', { status: 503 }));
       })
     );
     return;
@@ -80,12 +80,17 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(
     fetch(req)
       .then((res) => {
-        if (res && res.ok) {
+        if (res && res.ok && !res.redirected && !url.search) {
           const copy = res.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(req, copy)).catch(() => {});
         }
         return res;
       })
-      .catch(() => caches.match(req))
+      .catch(async () => {
+        return (await caches.match(req))
+          || (await caches.match(req, { ignoreSearch: true }))
+          || (req.mode === 'navigate' ? await caches.match('/index.html') : undefined)
+          || new Response('Offline', { status: 503 });
+      })
   );
 });
