@@ -68,9 +68,11 @@ O objetivo deste ciclo é modularizar os três monólitos atuais (`servidor/serv
   - **Rota `/tv` (sem legado `/cast`):** unificada em `staticRoutes.js`, `index.html`, `remote/`, `ui.js` e testes.
   - **`SEM SINAL` / `FORA DO AR`:** barras verticais coloridas SMPTE, corte real de vídeo/áudio anterior, limpeza do OSD de título e transição rápida (`500ms` de estática + clique).
 
-### 3. Repaginada do Controle Remoto (`/controle`)
-- **Modernização visual e novos controles no celular (`/controle`):**
-  - Adicionar botões `◄◄` (`REW`) e `►►` (`FF`), acesso rápido à **`Sessão Especial`** e integração com o **Mini-Guia** mostrando o que está passando em cada emissora antes de zapear.
+### ✅ 3. Repaginada do Controle Remoto (`/controle`) — *Concluída*
+- **Novo layout zero-scroll (`100dvh`) com gavetas sobrepostas (bottom sheets):**
+  - Corpo fosco escuro estilo controle físico anos 90 com logo `TV 90` + barras SMPTE no topo (unificado também na topbar principal de `/`), LED de status, botão redondo vermelho `⏻` e visor LCD compacto de 2 linhas (canal/modo + título/volume/mudo/pause).
+  - Bloco central ergonômico `VOL +/- | D-Pad circular + OK | CH ▲/▼` com `🔇` e `↩` encaixados nos cantos inferiores do D-Pad, além de atalhos diretos (`CANAIS`, `ESPECIAL`, `VHS`, `MODO`, `GUIA`, `MENU`), faixa VCR completa (`REW`, `PLAY/PAUSE`, `STOP/EJECT`, `FF`) e rodapé com `123 TECLADO` (gaveta numérica) e `FUNÇÕES`.
+  - Gaveta **`CANAIS` (Mini-Guia)** exibindo o programa atual de cada emissora em tempo real via `tv-extra.js` + `guia.js`, navegação D-Pad remota no Guia 24h na TV, `PLAY/PAUSE` no player/TV Canguru (pausando também o Anti-Drift) e abertura direta dos submenus `modos`, `funcoes` e `especial`.
 
 ### 4. Skin "TV Canguru" *(Concluída)* & Estante VHS da Sala (Canal 99)
 - **✅ Nova skin/moldura diegética inspirada nas TVs Canguru anos 90 (TV + VCR):**

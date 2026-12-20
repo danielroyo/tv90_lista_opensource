@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#16181c">
+<meta name="theme-color" content="#14161b">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -14,246 +14,513 @@
 <link href="https://fonts.googleapis.com/css2?family=VT323&display=swap" rel="stylesheet">
 <style>
   :root {
-    --corpo: #1d2026;
-    --corpo2: #14161a;
-    --borda: #2c3038;
-    --tecla: #2a2e36;
-    --tecla-luz: #383d47;
-    --tecla-sombra: #0b0c0f;
-    --texto: #d9dee7;
-    --apagado: #7d8594;
-    --lcd: #0f1d12;
-    --lcd-txt: #8dff9a;
-    --lcd-dim: #3f7a48;
-    --vermelho: #e2453c;
+    --corpo: #1c1f26;
+    --corpo2: #121419;
+    --borda: #2d313b;
+    --divisor: rgba(255,255,255,.07);
+    --tecla-luz: #2f333d;
+    --tecla: #1f222a;
+    --tecla-sombra: #090a0d;
+    --texto: #eef2f7;
+    --apagado: #8c95a5;
+    --lcd: #0a170c;
+    --lcd-txt: #7dff95;
+    --lcd-dim: #3d7548;
+    --verde: #2ef560;
     --amarelo: #ffd840;
-    --azul: #30c0ff;
-    --verde: #30ff60;
-    --rosa: #ff5fa2;
+    --vermelho: #e5433b;
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-  html, body { margin: 0; height: 100%; background: #0a0b0d; color: var(--texto);
-    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-  body { display: flex; justify-content: center; overscroll-behavior: none;
-    -webkit-user-select: none; user-select: none; touch-action: manipulation; }
+  html, body {
+    margin: 0; height: 100%; overflow: hidden;
+    background: #08090c; color: var(--texto);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  body {
+    display: flex; justify-content: center; align-items: stretch;
+    overscroll-behavior: none;
+    -webkit-user-select: none; user-select: none; touch-action: manipulation;
+  }
   .controle {
-    width: 100%; max-width: 430px; min-height: 100%;
-    padding: max(12px, env(safe-area-inset-top)) 18px max(22px, env(safe-area-inset-bottom));
+    width: 100%; max-width: 430px;
+    height: 100dvh; max-height: 100dvh; overflow: hidden;
+    padding: max(10px, env(safe-area-inset-top)) clamp(14px, 4.5vw, 20px) max(12px, env(safe-area-inset-bottom));
     background: linear-gradient(180deg, var(--corpo) 0%, var(--corpo2) 100%);
-    display: flex; flex-direction: column; gap: 14px;
+    display: flex; flex-direction: column; justify-content: space-between;
+    gap: clamp(6px, 1.3vh, 12px);
   }
   @media (min-width: 480px) {
-    body { padding: 24px 0; }
-    .controle { min-height: 0; border-radius: 42px; border: 1px solid var(--borda);
-      box-shadow: 0 30px 60px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.06); }
+    body { align-items: center; padding: 16px 0; }
+    .controle {
+      height: min(820px, calc(100dvh - 32px));
+      border-radius: 38px;
+      border: 1px solid var(--borda);
+      box-shadow: 0 30px 70px rgba(0,0,0,.65), inset 0 1px 0 rgba(255,255,255,.07);
+    }
   }
 
   /* topo */
-  .topo { display: flex; align-items: center; justify-content: space-between; }
-  .marca { font-family: "VT323", monospace; font-size: 26px; letter-spacing: .06em; line-height: 1; }
-  .marca .barras { display: flex; gap: 2px; margin-top: 3px; height: 4px; }
-  .marca .barras span { flex: 1; }
-  .con { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--apagado); }
-  .con i { width: 9px; height: 9px; border-radius: 50%; background: #555; box-shadow: 0 0 0 3px rgba(85,85,85,.2); }
-  .con.ok i { background: var(--verde); box-shadow: 0 0 8px var(--verde); }
+  .topo {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding-bottom: clamp(6px, 1.1vh, 10px);
+    border-bottom: 1px solid var(--divisor);
+    flex-shrink: 0;
+  }
+  .marca { display: inline-flex; flex-direction: column; width: fit-content; }
+  .marca-txt {
+    font-family: "VT323", monospace; font-size: clamp(28px, 4.8vh, 38px);
+    letter-spacing: .06em; line-height: .88; color: #f2f5fa;
+  }
+  .marca .barras { display: flex; gap: 2px; height: 4px; width: 100%; margin-top: 3px; }
+  .marca .barras span { flex: 1; border-radius: 1px; }
+  .topo-dir { display: flex; align-items: center; gap: 12px; }
+  .con { display: flex; align-items: center; gap: 6px; font-size: clamp(12px, 1.7vh, 14px); color: var(--apagado); white-space: nowrap; }
+  .con i { width: 9px; height: 9px; border-radius: 50%; background: #555; box-shadow: 0 0 0 3px rgba(85,85,85,.18); }
+  .con.ok i { background: var(--verde); box-shadow: 0 0 9px var(--verde); }
   .con.meio i { background: var(--amarelo); box-shadow: 0 0 8px var(--amarelo); animation: pisca 1s steps(1) infinite; }
   .con.erro i { background: var(--vermelho); box-shadow: 0 0 8px var(--vermelho); }
   @keyframes pisca { 50% { opacity: .25; } }
 
-  /* visor */
-  .visor {
-    background: var(--lcd); border-radius: 12px; padding: 10px 14px 9px;
-    border: 2px solid #050806; box-shadow: inset 0 0 18px rgba(0,0,0,.8), 0 1px 0 rgba(255,255,255,.05);
-    font-family: "VT323", monospace; color: var(--lcd-txt); text-shadow: 0 0 6px rgba(141,255,154,.45);
-    min-height: 104px; display: flex; flex-direction: column; gap: 2px; overflow: hidden;
-  }
-  .visor .l1 { font-size: 30px; line-height: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .visor .l2 { font-size: 19px; color: var(--lcd-txt); opacity: .85; display: flex; justify-content: space-between; gap: 10px; }
-  .visor .l3 { font-size: 17px; color: var(--lcd-dim); text-shadow: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 18px; }
-  .vol { display: flex; align-items: center; gap: 6px; }
-  .vol .barra { display: flex; gap: 2px; }
-  .vol .barra b { width: 4px; height: 11px; background: var(--lcd-dim); }
-  .vol .barra b.on { background: var(--lcd-txt); box-shadow: 0 0 4px var(--lcd-txt); }
-  .visor.off .l1 { color: var(--lcd-dim); text-shadow: none; }
-
-  .aviso { font-size: 13px; text-align: center; color: var(--amarelo); min-height: 18px; margin: -4px 0; }
-
-  /* teclas */
   button { font: inherit; color: inherit; border: 0; background: none; padding: 0; cursor: pointer; }
-  .t {
-    position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
-    background: linear-gradient(180deg, var(--tecla-luz), var(--tecla));
-    border-radius: 14px; min-height: 50px; font-size: 13px; font-weight: 600; letter-spacing: .04em;
-    box-shadow: 0 3px 0 var(--tecla-sombra), 0 5px 10px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.08);
-    transition: transform 60ms, box-shadow 60ms, filter 60ms;
+  .btn-power {
+    width: clamp(38px, 5.4vh, 46px); height: clamp(38px, 5.4vh, 46px);
+    border-radius: 50%; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    background: radial-gradient(circle at 35% 30%, #ff6359, #c92d26 70%, #8f1d18);
+    color: #fff;
+    box-shadow: 0 3px 0 #4d0d0a, 0 5px 12px rgba(229,67,59,.35), inset 0 1px 0 rgba(255,255,255,.28);
+    transition: transform 60ms, filter 60ms, box-shadow 60ms;
   }
-  .t svg { width: 22px; height: 22px; }
-  .t small { font-size: 10px; font-weight: 500; color: var(--apagado); letter-spacing: .06em; }
-  .t:active, .t.apertada { transform: translateY(2px); box-shadow: 0 1px 0 var(--tecla-sombra), 0 2px 4px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.05); filter: brightness(1.15); }
-  .t:disabled { opacity: .35; }
-  .linha { display: grid; gap: 10px; }
+  .btn-power svg { width: 52%; height: 52%; }
+  .btn-power:active, .btn-power.apertada {
+    transform: translateY(2px);
+    box-shadow: 0 1px 0 #4d0d0a, 0 2px 6px rgba(229,67,59,.3);
+    filter: brightness(1.1);
+  }
+
+  /* visor LCD compacto 2 linhas */
+  .visor {
+    flex-shrink: 0;
+    background: linear-gradient(180deg, #071109 0%, var(--lcd) 100%);
+    border-radius: 12px;
+    padding: clamp(8px, 1.3vh, 13px) 14px;
+    border: 2px solid #060908;
+    box-shadow: inset 0 0 20px rgba(0,0,0,.85), 0 1px 0 rgba(255,255,255,.06);
+    font-family: "VT323", monospace;
+    color: var(--lcd-txt);
+    text-shadow: 0 0 7px rgba(125,255,149,.45);
+    display: flex; flex-direction: column; justify-content: center; gap: 3px;
+    min-height: clamp(58px, 9.2vh, 78px);
+    overflow: hidden;
+  }
+  .visor .l1 {
+    display: flex; align-items: baseline; justify-content: space-between; gap: 10px;
+    font-size: clamp(22px, 3.3vh, 28px); line-height: 1; white-space: nowrap; overflow: hidden;
+  }
+  .visor .l1-esq { overflow: hidden; text-overflow: ellipsis; }
+  .visor .l1-dir { font-size: clamp(16px, 2.3vh, 20px); opacity: .82; flex-shrink: 0; }
+  .visor .l2 {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    font-size: clamp(17px, 2.5vh, 21px); line-height: 1.05; opacity: .92;
+  }
+  .visor .l2-tit { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .visor .l2-vol { font-size: clamp(15px, 2vh, 17px); opacity: .78; flex-shrink: 0; white-space: nowrap; }
+  .visor.off .l1, .visor.off .l2 { color: var(--lcd-dim); text-shadow: none; }
+
+  /* botoes tateis */
+  .t {
+    position: relative;
+    display: flex; align-items: center; justify-content: center; gap: 6px;
+    background: linear-gradient(180deg, var(--tecla-luz), var(--tecla));
+    border-radius: 12px;
+    border: 1px solid rgba(255,255,255,.05);
+    min-height: clamp(38px, 5.6vh, 48px);
+    padding: 0 8px;
+    font-size: clamp(11px, 1.55vh, 13px); font-weight: 600; letter-spacing: .05em;
+    color: var(--texto);
+    box-shadow: 0 3px 0 var(--tecla-sombra), 0 5px 10px rgba(0,0,0,.38), inset 0 1px 0 rgba(255,255,255,.09);
+    transition: transform 60ms, box-shadow 60ms, filter 60ms;
+    white-space: nowrap;
+  }
+  .t svg { width: clamp(15px, 2.1vh, 18px); height: clamp(15px, 2.1vh, 18px); flex-shrink: 0; }
+  .t:active, .t.apertada {
+    transform: translateY(2px);
+    box-shadow: 0 1px 0 var(--tecla-sombra), 0 2px 5px rgba(0,0,0,.38), inset 0 1px 0 rgba(255,255,255,.05);
+    filter: brightness(1.16);
+  }
+  .t.ativo {
+    border-color: rgba(125,255,149,.55);
+    box-shadow: 0 3px 0 var(--tecla-sombra), 0 0 12px rgba(46,245,96,.22), inset 0 1px 0 rgba(255,255,255,.12);
+    color: var(--lcd-txt);
+  }
+  .t-vcr {
+    flex-direction: row; gap: 4px; padding: 0 4px;
+    font-size: clamp(10px, 1.3vh, 11.5px); letter-spacing: .02em;
+    min-height: clamp(40px, 5.8vh, 50px);
+  }
+  .t-vcr.stack { flex-direction: column; gap: 1px; line-height: 1.05; }
+  .t-vcr svg { width: clamp(13px, 1.85vh, 16px); height: clamp(13px, 1.85vh, 16px); }
+  .t-vcr .vcr-lbl { display: flex; flex-direction: column; align-items: center; line-height: 1.02; font-size: clamp(9.5px, 1.2vh, 10.5px); }
+
+  .linha { display: grid; gap: clamp(7px, 1.6vw, 10px); flex-shrink: 0; }
   .l3c { grid-template-columns: repeat(3, 1fr); }
   .l4c { grid-template-columns: repeat(4, 1fr); }
   .l2c { grid-template-columns: repeat(2, 1fr); }
 
-  .power { background: linear-gradient(180deg, #f0574e, #b8302a); color: #fff; }
-  .power small { color: rgba(255,255,255,.75); }
-
-  /* bloco central: VOL | direcional | CH */
-  .centro { display: grid; grid-template-columns: 64px 1fr 64px; gap: 12px; align-items: center; }
-  .balanca { display: flex; flex-direction: column; border-radius: 32px; overflow: hidden;
+  /* bloco central: VOL | D-Pad + mute/voltar | CH */
+  .centro {
+    flex: 1 1 auto; min-height: 0;
+    display: grid;
+    grid-template-columns: clamp(50px, 13.5vw, 62px) 1fr clamp(50px, 13.5vw, 62px);
+    gap: clamp(8px, 2.5vw, 14px);
+    align-items: center;
+  }
+  .balanca {
+    display: flex; flex-direction: column; justify-content: space-between;
+    height: clamp(148px, 25vh, 206px);
+    border-radius: 999px; overflow: hidden;
+    border: 1px solid rgba(255,255,255,.05);
     background: linear-gradient(180deg, var(--tecla-luz), var(--tecla));
-    box-shadow: 0 3px 0 var(--tecla-sombra), 0 6px 12px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.08); }
-  .balanca button { height: 72px; display: flex; align-items: center; justify-content: center; font-size: 30px; font-weight: 300; }
-  .balanca button:active, .balanca button.apertada { background: rgba(255,255,255,.08); }
-  .balanca .rot { text-align: center; font-size: 11px; font-weight: 700; letter-spacing: .12em; color: var(--apagado); padding: 4px 0; border-top: 1px solid rgba(0,0,0,.3); border-bottom: 1px solid rgba(255,255,255,.04); }
+    box-shadow: 0 4px 0 var(--tecla-sombra), 0 8px 16px rgba(0,0,0,.42), inset 0 1px 0 rgba(255,255,255,.1);
+  }
+  .balanca button {
+    flex: 1; display: flex; align-items: center; justify-content: center;
+    font-size: clamp(22px, 3.2vh, 28px); font-weight: 300; color: var(--texto);
+  }
+  .balanca button svg { width: clamp(18px, 2.4vh, 22px); height: clamp(18px, 2.4vh, 22px); }
+  .balanca button:active, .balanca button.apertada { background: rgba(255,255,255,.1); }
+  .balanca .rot {
+    text-align: center; font-size: clamp(10px, 1.35vh, 11.5px); font-weight: 700;
+    letter-spacing: .12em; color: var(--apagado); padding: 4px 0;
+  }
 
-  .dpad { position: relative; width: 100%; max-width: 210px; aspect-ratio: 1; margin: 0 auto; border-radius: 50%;
-    background: radial-gradient(circle at 50% 40%, #343943, #22262d);
-    box-shadow: 0 4px 0 var(--tecla-sombra), 0 8px 16px rgba(0,0,0,.4), inset 0 1px 0 rgba(255,255,255,.08); }
-  .dpad button { position: absolute; display: flex; align-items: center; justify-content: center; color: #c5ccd8; }
-  .dpad button svg { width: 26px; height: 26px; }
-  .dpad .cima, .dpad .baixo { left: 30%; width: 40%; height: 30%; }
+  .dpad-wrap {
+    position: relative; width: 100%; display: flex; align-items: center; justify-content: center;
+    padding-bottom: clamp(16px, 2.5vh, 26px);
+  }
+  .dpad {
+    position: relative;
+    width: clamp(146px, 23vh, 202px); height: clamp(146px, 23vh, 202px);
+    border-radius: 50%;
+    background: #14161b;
+    box-shadow: inset 0 2px 10px rgba(0,0,0,.7), 0 1px 0 rgba(255,255,255,.05);
+  }
+  .dpad svg.anel {
+    position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none;
+  }
+  .dpad .seg {
+    position: absolute; display: flex; align-items: center; justify-content: center;
+    color: var(--texto); z-index: 2;
+    transition: transform 60ms, filter 60ms, color 60ms;
+  }
+  .dpad .seg svg { width: clamp(16px, 2.3vh, 20px); height: clamp(16px, 2.3vh, 20px); }
+  .dpad .cima, .dpad .baixo { left: 26%; width: 48%; height: 29%; }
   .dpad .cima { top: 0; } .dpad .baixo { bottom: 0; }
-  .dpad .esq, .dpad .dir { top: 30%; height: 40%; width: 30%; }
+  .dpad .esq, .dpad .dir { top: 26%; height: 48%; width: 29%; }
   .dpad .esq { left: 0; } .dpad .dir { right: 0; }
-  .dpad .cima:active, .dpad .baixo:active, .dpad .esq:active, .dpad .dir:active,
-  .dpad .apertada { color: #fff; filter: drop-shadow(0 0 6px rgba(48,192,255,.8)); }
-  .dpad .ok { left: 31%; top: 31%; width: 38%; height: 38%; border-radius: 50%;
-    background: linear-gradient(180deg, #454b57, #2c3038); font-weight: 700; font-size: 16px; letter-spacing: .06em;
-    box-shadow: 0 3px 0 var(--tecla-sombra), inset 0 1px 0 rgba(255,255,255,.1); }
-  .dpad .ok:active, .dpad .ok.apertada { transform: translateY(2px); box-shadow: 0 1px 0 var(--tecla-sombra); }
+  .dpad .seg:active, .dpad .seg.apertada { color: var(--lcd-txt); transform: scale(.92); }
+  .dpad .ok {
+    position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    width: 39%; height: 39%; border-radius: 50%; z-index: 3;
+    background: linear-gradient(180deg, #323742, #1f232b);
+    border: 1px solid rgba(255,255,255,.08);
+    font-size: clamp(14px, 2.1vh, 18px); font-weight: 700; letter-spacing: .06em; color: var(--texto);
+    box-shadow: 0 3px 0 var(--tecla-sombra), 0 6px 12px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.12);
+    transition: transform 60ms, filter 60ms;
+  }
+  .dpad .ok:active, .dpad .ok.apertada { transform: translate(-50%, calc(-50% + 2px)); filter: brightness(1.16); }
 
-  /* modos */
-  .modos .t { min-height: 46px; font-size: 12px; border-bottom: 3px solid transparent; }
-  .modos .t[data-m="PADRAO"] { --c: var(--amarelo); }
-  .modos .t[data-m="AOVIVO"] { --c: var(--vermelho); }
-  .modos .t[data-m="KIDS"] { --c: var(--verde); }
-  .modos .t[data-m="MUSICA"] { --c: var(--azul); }
-  .modos .t::before { content: ""; position: absolute; top: 7px; width: 18px; height: 3px; border-radius: 2px; background: var(--c); opacity: .5; }
-  .modos .t.atual { box-shadow: 0 3px 0 var(--tecla-sombra), 0 0 0 2px var(--c), 0 0 14px color-mix(in srgb, var(--c) 45%, transparent); }
-  .modos .t.atual::before { opacity: 1; box-shadow: 0 0 6px var(--c); }
+  .sat {
+    position: absolute; bottom: -2px;
+    width: clamp(36px, 5.2vh, 44px); height: clamp(36px, 5.2vh, 44px);
+    border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    background: linear-gradient(180deg, var(--tecla-luz), var(--tecla));
+    border: 1px solid rgba(255,255,255,.06);
+    color: var(--texto);
+    box-shadow: 0 3px 0 var(--tecla-sombra), 0 5px 10px rgba(0,0,0,.4), inset 0 1px 0 rgba(255,255,255,.1);
+    transition: transform 60ms, filter 60ms;
+  }
+  .sat svg { width: 48%; height: 48%; }
+  .sat:active, .sat.apertada { transform: translateY(2px); filter: brightness(1.18); }
+  .sat.ativo { border-color: rgba(229,67,59,.7); color: #ff8c86; }
+  .sat-esq { left: 0; }
+  .sat-dir { right: 0; }
 
-  .num .t { font-size: 22px; font-weight: 500; min-height: 52px; }
-  .num .t.p { font-size: 12px; font-weight: 600; }
+  /* rodape */
+  .rodape {
+    padding-top: clamp(6px, 1.1vh, 10px);
+    border-top: 1px solid var(--divisor);
+    flex-shrink: 0;
+  }
 
-  .secao { font-size: 10px; font-weight: 700; letter-spacing: .16em; color: var(--apagado); margin: 2px 0 -6px 4px; }
-
-  /* lista de canais */
-  .folha { position: fixed; inset: 0; z-index: 10; background: rgba(0,0,0,.6); display: none; align-items: flex-end; justify-content: center; }
+  /* gavetas (bottom sheets) */
+  .folha {
+    position: fixed; inset: 0; background: rgba(0,0,0,.62); backdrop-filter: blur(3px);
+    display: none; align-items: flex-end; justify-content: center; z-index: 20;
+  }
   .folha.aberta { display: flex; }
-  .folha .caixa { width: 100%; max-width: 430px; max-height: 78vh; background: #1b1e24; border-radius: 22px 22px 0 0;
-    padding: 14px 14px max(16px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 10px;
-    border-top: 1px solid var(--borda); animation: sobe 220ms ease-out; }
-  @keyframes sobe { from { transform: translateY(40px); opacity: 0; } }
-  .folha h2 { margin: 0; font-family: "VT323", monospace; font-weight: normal; font-size: 26px; display: flex; justify-content: space-between; align-items: center; }
-  .folha h2 button { font-size: 15px; color: var(--apagado); padding: 6px 10px; }
-  .lista { overflow-y: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding-bottom: 6px; }
-  .lista button { text-align: left; background: var(--tecla); border-radius: 12px; padding: 11px 12px; display: flex; gap: 10px; align-items: baseline; }
-  .lista button b { font-family: "VT323", monospace; font-size: 22px; color: var(--lcd-txt); font-weight: normal; min-width: 26px; }
-  .lista button span { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .lista button.atual { outline: 2px solid var(--lcd-txt); }
+  .folha .caixa {
+    width: 100%; max-width: 430px; max-height: 76dvh;
+    background: #171a20; border-radius: 22px 22px 0 0;
+    border-top: 1px solid var(--borda);
+    box-shadow: 0 -16px 40px rgba(0,0,0,.6);
+    padding: 14px 16px max(18px, env(safe-area-inset-bottom));
+    display: flex; flex-direction: column; gap: 12px;
+    animation: sobe 180ms ease-out;
+  }
+  @keyframes sobe { from { transform: translateY(36px); opacity: .6; } to { transform: translateY(0); opacity: 1; } }
+  .folha h2 {
+    margin: 0; font-size: 13px; letter-spacing: .12em; color: var(--apagado);
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .folha h2 button {
+    width: 30px; height: 30px; border-radius: 50%;
+    background: rgba(255,255,255,.08); color: var(--texto);
+    display: flex; align-items: center; justify-content: center; font-size: 15px;
+  }
 
-  /* sessão expirada */
-  .fim { position: fixed; inset: 0; z-index: 20; background: rgba(10,11,13,.96); display: none; flex-direction: column;
-    align-items: center; justify-content: center; gap: 16px; padding: 30px; text-align: center; }
+  /* Mini-Guia na gaveta CANAIS */
+  .lista-canais {
+    overflow-y: auto; display: flex; flex-direction: column; gap: 8px;
+    padding-bottom: 4px; -webkit-overflow-scrolling: touch;
+  }
+  .ch-item {
+    display: flex; align-items: center; gap: 12px; text-align: left;
+    background: var(--tecla); border: 1px solid rgba(255,255,255,.05);
+    border-radius: 12px; padding: 11px 12px;
+    transition: background 100ms, border-color 100ms;
+  }
+  .ch-item:active { filter: brightness(1.15); }
+  .ch-item.atual {
+    border-color: rgba(46,245,96,.65);
+    background: rgba(20,44,27,.65);
+    box-shadow: 0 0 12px rgba(46,245,96,.16);
+  }
+  .ch-num {
+    font-family: "VT323", monospace; font-size: 24px; line-height: 1;
+    color: var(--lcd-txt); min-width: 30px; text-align: center;
+    background: var(--lcd); border: 1px solid rgba(125,255,149,.2);
+    border-radius: 8px; padding: 5px 4px; flex-shrink: 0;
+  }
+  .ch-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .ch-nome { font-size: 14px; font-weight: 700; color: var(--texto); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ch-prog { font-size: 12px; color: var(--apagado); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ch-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--verde); box-shadow: 0 0 8px var(--verde); flex-shrink: 0; }
+  .ch-vazio { color: var(--apagado); font-size: 13px; text-align: center; padding: 18px 8px; margin: 0; }
+
+  /* Teclado numerico na gaveta 123 */
+  .kp-visor {
+    background: var(--lcd); border: 2px solid #060908; border-radius: 10px;
+    padding: 8px 14px; font-family: "VT323", monospace; font-size: 32px;
+    color: var(--lcd-txt); text-shadow: 0 0 8px rgba(125,255,149,.45);
+    text-align: center; letter-spacing: .25em; min-height: 48px;
+  }
+  .kp-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .kp-btn {
+    min-height: 52px; border-radius: 12px;
+    background: linear-gradient(180deg, var(--tecla-luz), var(--tecla));
+    border: 1px solid rgba(255,255,255,.05);
+    box-shadow: 0 3px 0 var(--tecla-sombra), inset 0 1px 0 rgba(255,255,255,.08);
+    font-size: 22px; font-weight: 600; color: var(--texto);
+  }
+  .kp-btn:active { transform: translateY(2px); filter: brightness(1.16); }
+  .kp-btn.kp-ir { font-size: 14px; letter-spacing: .08em; color: var(--lcd-txt); }
+  .kp-btn.kp-apaga { font-size: 18px; color: var(--apagado); }
+
+  /* tela de pareamento expirado */
+  .fim {
+    position: fixed; inset: 0; background: #0e1014; display: none;
+    flex-direction: column; align-items: center; justify-content: center;
+    padding: 32px; text-align: center; gap: 18px; z-index: 40;
+  }
   .fim.aberta { display: flex; }
-  .fim p { margin: 0; line-height: 1.5; color: var(--texto); }
-  .fim a { display: inline-block; padding: 14px 22px; border-radius: 14px; background: var(--azul); color: #001018; font-weight: 700; text-decoration: none; }
+  .fim p { color: var(--apagado); max-width: 320px; line-height: 1.5; margin: 0; }
+  .fim a { background: var(--verde); color: #06210c; font-weight: 700; text-decoration: none; padding: 14px 24px; border-radius: 14px; }
 </style>
 </head>
 <body>
-<main class="controle" id="controle">
-  <div class="topo">
-    <div class="marca">TV 90
-      <div class="barras"><span style="background:#fff"></span><span style="background:#ffd840"></span><span style="background:#30ff30"></span><span style="background:#30c0ff"></span><span style="background:#ff3030"></span></div>
+<main class="controle">
+  <header class="topo">
+    <div class="marca">
+      <span class="marca-txt">TV 90</span>
+      <span class="barras" aria-hidden="true">
+        <span style="background:#fff"></span>
+        <span style="background:#ffd840"></span>
+        <span style="background:#30ff30"></span>
+        <span style="background:#30c0ff"></span>
+        <span style="background:#ff3030"></span>
+      </span>
     </div>
-    <div class="con meio" id="con"><i></i><span id="conTxt">conectando…</span></div>
-  </div>
+    <div class="topo-dir">
+      <span class="con meio" id="con"><i></i><span id="conTxt">Conectando…</span></span>
+      <button class="btn-power" data-c="power" aria-label="Ligar ou desligar TV" title="Power">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+          <path d="M12 3v8M6.6 6.6a8 8 0 1 0 10.8 0"/>
+        </svg>
+      </button>
+    </div>
+  </header>
 
-  <div class="visor off" id="visor">
-    <div class="l1" id="v1">— — —</div>
-    <div class="l2"><span id="v2">aguardando a TV</span><span class="vol" id="vVol"></span></div>
-    <div class="l3" id="v3"></div>
-  </div>
-  <div class="aviso" id="aviso"></div>
+  <section class="visor off" id="visor" aria-live="polite">
+    <div class="l1">
+      <span class="l1-esq" id="v1">— — —</span>
+      <span class="l1-dir" id="vModo"></span>
+    </div>
+    <div class="l2">
+      <span class="l2-tit" id="v2">conectando…</span>
+      <span class="l2-vol" id="vVol"></span>
+    </div>
+  </section>
 
+  <!-- Atalhos superiores -->
   <div class="linha l3c">
-    <button class="t power" data-c="power" aria-label="Ligar ou desligar">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.3 6.8a8 8 0 1 0 11.4 0"/></svg>
-      <small id="bPowerTxt">LIGAR</small></button>
-    <button class="t" data-c="mute" id="bMudo" aria-label="Mudo">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M17 9l4 6M21 9l-4 6"/></svg>
-      <small>MUDO</small></button>
-    <button class="t" data-c="info" aria-label="Informações">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg>
-      <small>INFO</small></button>
+    <button class="t" id="bCanais" aria-label="Abrir lista de canais">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M8 21h8M12 18v3"/></svg>
+      <span>CANAIS</span>
+    </button>
+    <button class="t" data-c="especial" aria-label="Sessão Especial">
+      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3l2.7 5.5 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.8 1-6.1-4.4-4.3 6.1-.9z"/></svg>
+      <span>ESPECIAL</span>
+    </button>
+    <button class="t" data-c="vhs" aria-label="Canal VHS">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="8.5" cy="12" r="1.8"/><circle cx="15.5" cy="12" r="1.8"/><path d="M10.3 12h3.4"/></svg>
+      <span>VHS</span>
+    </button>
   </div>
 
-  <div class="centro">
+  <!-- Bloco central: VOL | D-Pad + OK | CH -->
+  <section class="centro">
     <div class="balanca" aria-label="Volume">
       <button data-c="volup" data-rep aria-label="Aumentar volume">+</button>
       <div class="rot">VOL</div>
       <button data-c="voldown" data-rep aria-label="Diminuir volume">−</button>
     </div>
-    <div class="dpad">
-      <button class="cima" data-c="chup" data-rep aria-label="Cima"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 6l7 9H5z"/></svg></button>
-      <button class="baixo" data-c="chdown" data-rep aria-label="Baixo"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 18l7-9H5z"/></svg></button>
-      <button class="esq" data-c="voldown" data-rep aria-label="Esquerda"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 12l9-7v14z"/></svg></button>
-      <button class="dir" data-c="volup" data-rep aria-label="Direita"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M18 12l-9-7v14z"/></svg></button>
-      <button class="ok" data-c="ok">OK</button>
+
+    <div class="dpad-wrap">
+      <div class="dpad" role="group" aria-label="Direcional">
+        <svg class="anel" viewBox="0 0 200 200" aria-hidden="true">
+          <defs>
+            <linearGradient id="gSeg" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#313641"/>
+              <stop offset="100%" stop-color="#20242c"/>
+            </linearGradient>
+          </defs>
+          <circle cx="100" cy="100" r="95" fill="url(#gSeg)" stroke="rgba(255,255,255,.06)" stroke-width="2"/>
+          <g stroke="#0e1014" stroke-width="5">
+            <line x1="34" y1="34" x2="166" y2="166"/>
+            <line x1="166" y1="34" x2="34" y2="166"/>
+          </g>
+          <circle cx="100" cy="100" r="46" fill="#0e1014"/>
+        </svg>
+        <button class="seg cima" data-c="up" data-rep aria-label="Cima"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 7l7 10H5z"/></svg></button>
+        <button class="seg baixo" data-c="down" data-rep aria-label="Baixo"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 17L5 7h14z"/></svg></button>
+        <button class="seg esq" data-c="left" data-rep aria-label="Esquerda"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 12l10-7v14z"/></svg></button>
+        <button class="seg dir" data-c="right" data-rep aria-label="Direita"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M17 12L7 19V5z"/></svg></button>
+        <button class="ok" data-c="ok" aria-label="OK">OK</button>
+      </div>
+      <button class="sat sat-esq" id="bMute" data-c="mute" aria-label="Mudo" title="Mudo">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H3v6h3l5 4zM16 9l5 6M21 9l-5 6"/></svg>
+      </button>
+      <button class="sat sat-dir" data-c="back" aria-label="Voltar" title="Voltar">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>
+      </button>
     </div>
-    <div class="balanca" aria-label="Canal">
-      <button data-c="chup" data-rep aria-label="Próximo canal">+</button>
+
+    <div class="balanca" aria-label="Canais">
+      <button data-c="chup" data-rep aria-label="Próximo canal">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 7l7 10H5z"/></svg>
+      </button>
       <div class="rot">CH</div>
-      <button data-c="chdown" data-rep aria-label="Canal anterior">−</button>
+      <button data-c="chdown" data-rep aria-label="Canal anterior">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 17L5 7h14z"/></svg>
+      </button>
     </div>
-  </div>
+  </section>
 
+  <!-- Linha de menus -->
   <div class="linha l3c">
-    <button class="t" data-c="menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg><small>MENU</small></button>
-    <button class="t" data-c="back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg><small>VOLTAR</small></button>
-    <button class="t" id="bCanais"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M8 3l4 3 4-3"/></svg><small>CANAIS</small></button>
+    <button class="t" data-c="modes" aria-label="Modos">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2" fill="currentColor"/><circle cx="15" cy="12" r="2" fill="currentColor"/><circle cx="10" cy="18" r="2" fill="currentColor"/></svg>
+      <span>MODO</span>
+    </button>
+    <button class="t" id="bGuia" data-c="guia" aria-label="Guia na TV">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5h7a3 3 0 0 1 3 3v12a2 2 0 0 0-2-2H2z"/><path d="M22 5h-7a3 3 0 0 0-3 3v12a2 2 0 0 1 2-2h8z"/></svg>
+      <span>GUIA</span>
+    </button>
+    <button class="t" data-c="menu" aria-label="Menu">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      <span>MENU</span>
+    </button>
   </div>
 
-  <div class="secao">MODOS</div>
-  <div class="linha l4c modos">
-    <button class="t" data-m="PADRAO" data-c="shortcut" data-a="mode-padrao">CLÁSSICO</button>
-    <button class="t" data-m="AOVIVO" data-c="shortcut" data-a="mode-aovivo">AO VIVO</button>
-    <button class="t" data-m="KIDS" data-c="shortcut" data-a="mode-kids">KIDS</button>
-    <button class="t" data-m="MUSICA" data-c="shortcut" data-a="mode-musica">MÚSICA</button>
+  <!-- Faixa VCR -->
+  <div class="linha l4c">
+    <button class="t t-vcr" data-c="rew" aria-label="Rebobinar">
+      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M11 19l-9-7 9-7zm11 0l-9-7 9-7z"/></svg>
+      <span>REW</span>
+    </button>
+    <button class="t t-vcr" id="bPlay" data-c="playpause" aria-label="Play / Pause">
+      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 5l9 7-9 7zM14.5 5h3v14h-3zM19 5h3v14h-3z"/></svg>
+      <span class="vcr-lbl"><span>PLAY /</span><span>PAUSE</span></span>
+    </button>
+    <button class="t t-vcr" data-c="stop" aria-label="Stop / Eject">
+      <svg viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="1.5"/></svg>
+      <span class="vcr-lbl"><span>STOP /</span><span>EJECT</span></span>
+    </button>
+    <button class="t t-vcr" data-c="ff" aria-label="Avançar">
+      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M13 5l9 7-9 7zM2 5l9 7-9 7z"/></svg>
+      <span>FF</span>
+    </button>
   </div>
 
-  <div class="secao">TECLADO</div>
-  <div class="linha l3c num">
-    <button class="t" data-c="digit" data-a="1">1</button>
-    <button class="t" data-c="digit" data-a="2">2</button>
-    <button class="t" data-c="digit" data-a="3">3</button>
-    <button class="t" data-c="digit" data-a="4">4</button>
-    <button class="t" data-c="digit" data-a="5">5</button>
-    <button class="t" data-c="digit" data-a="6">6</button>
-    <button class="t" data-c="digit" data-a="7">7</button>
-    <button class="t" data-c="digit" data-a="8">8</button>
-    <button class="t" data-c="digit" data-a="9">9</button>
-    <button class="t p" data-c="shortcut" data-a="sap" id="bCC">LEGENDA</button>
-    <button class="t" data-c="digit" data-a="0">0</button>
-    <button class="t p" data-c="clock">RELÓGIO</button>
-  </div>
-  <div class="linha l2c">
-    <button class="t p" data-c="shortcut" data-a="timer">TIMER</button>
-    <button class="t p" data-c="modes">MENU DE MODOS</button>
+  <!-- Rodape: Gavetas / Funcoes -->
+  <div class="rodape">
+    <div class="linha l2c">
+      <button class="t" id="bTeclado" aria-label="Abrir teclado numérico">
+        <span>123</span>
+        <span>TECLADO</span>
+      </button>
+      <button class="t" data-c="funcoes" aria-label="Abrir Funções na TV">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        <span>FUNÇÕES</span>
+      </button>
+    </div>
   </div>
 </main>
 
-<div class="folha" id="folha">
+<!-- Gaveta CANAIS (Mini-Guia) -->
+<div class="folha" id="folhaCanais">
   <div class="caixa">
-    <h2>CANAIS <button id="fechaFolha">fechar ✕</button></h2>
-    <div class="lista" id="lista"></div>
+    <h2><span id="tituloCanais">CANAIS</span> <button id="fechaCanais" aria-label="Fechar">✕</button></h2>
+    <div class="lista-canais" id="listaCanais"></div>
+  </div>
+</div>
+
+<!-- Gaveta 123 TECLADO -->
+<div class="folha" id="folhaTeclado">
+  <div class="caixa">
+    <h2><span>TECLADO NUMÉRICO</span> <button id="fechaTeclado" aria-label="Fechar">✕</button></h2>
+    <div class="kp-visor" id="kpVisor">--</div>
+    <div class="kp-grid" id="kpGrid">
+      <button class="kp-btn" data-d="1">1</button>
+      <button class="kp-btn" data-d="2">2</button>
+      <button class="kp-btn" data-d="3">3</button>
+      <button class="kp-btn" data-d="4">4</button>
+      <button class="kp-btn" data-d="5">5</button>
+      <button class="kp-btn" data-d="6">6</button>
+      <button class="kp-btn" data-d="7">7</button>
+      <button class="kp-btn" data-d="8">8</button>
+      <button class="kp-btn" data-d="9">9</button>
+      <button class="kp-btn kp-apaga" id="kpApaga" aria-label="Apagar">⌫</button>
+      <button class="kp-btn" data-d="0">0</button>
+      <button class="kp-btn kp-ir" id="kpIr" aria-label="Sintonizar">IR</button>
+    </div>
   </div>
 </div>
 
 <div class="fim" id="fim">
-  <p id="fimTxt"><b>Este controle não está mais pareado.</b><br>A TV gerou um código novo. Escaneie o QR code que aparece na TV de novo, ou digite o código.</p>
+  <p><b>Este controle não está mais pareado.</b><br>A TV gerou um código novo. Escaneie o QR code que aparece na TV de novo, ou digite o código.</p>
   <a href="/qr">Digitar o código</a>
 </div>
 
@@ -271,12 +538,13 @@
   var $ = function (id) { return document.getElementById(id); };
   var ws = null, falhas = 0, tvOn = false, st = null, fim = false, pendT = null;
 
+  function vibra() { try { if (navigator.vibrate) navigator.vibrate(15); } catch (e) {} }
   function conStatus(cls, txt) { $('con').className = 'con ' + cls; $('conTxt').textContent = txt; }
-  function aviso(txt) { $('aviso').textContent = txt || ''; }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 
   function conecta() {
     if (fim) return;
-    conStatus('meio', 'conectando…');
+    conStatus('meio', 'Conectando…');
     var abriu = false;
     try { ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ponte/cel?t=' + T); }
     catch (e) { return caiu(false); }
@@ -298,7 +566,7 @@
   function caiu(abriu) {
     tvOn = false;
     falhas++;
-    conStatus('erro', 'sem conexão');
+    conStatus('erro', 'Sem conexão');
     render();
     if (!abriu && falhas >= 2) {
       fetch('/ponte/sala?t=' + T, { cache: 'no-store' }).then(function (r) {
@@ -318,57 +586,55 @@
   setInterval(function () { if (ws && ws.readyState === 1) { try { ws.send('ping'); } catch (e) {} } }, 25000);
 
   function manda(c, a) {
-    if (!ws || ws.readyState !== 1) { aviso('Sem conexão com o servidor…'); return; }
-    if (!tvOn) { aviso('A TV não está conectada. Abra o TV 90 na TV.'); return; }
+    vibra();
+    if (!ws || ws.readyState !== 1 || !tvOn) return;
     var m = { c: c }; if (a !== undefined) m.a = a;
     try { ws.send(JSON.stringify(m)); } catch (e) {}
-    try { if (navigator.vibrate) navigator.vibrate(12); } catch (e) {}
   }
 
   function render() {
-    if (ws && ws.readyState === 1) conStatus(tvOn ? 'ok' : 'meio', tvOn ? 'TV conectada' : 'esperando a TV');
+    if (ws && ws.readyState === 1) conStatus(tvOn ? 'ok' : 'meio', tvOn ? 'Conectado' : 'Aguardando TV');
     var v = $('visor');
     if (!tvOn || !st) {
       v.className = 'visor off';
       $('v1').textContent = '— — —';
+      $('vModo').textContent = '';
       $('v2').textContent = tvOn ? 'carregando…' : 'TV desconectada';
-      $('v3').textContent = tvOn ? '' : 'abra o TV 90 na TV';
-      $('vVol').innerHTML = '';
-      aviso('');
-      marcaModo('');
-      $('bPowerTxt').textContent = 'LIGAR';
+      $('vVol').textContent = '';
+      $('bMute').classList.remove('ativo');
+      $('bGuia').classList.remove('ativo');
+      $('bPlay').classList.remove('ativo');
       return;
     }
     var ligada = !!st.powered;
     v.className = 'visor' + (ligada ? '' : ' off');
     if (!ligada) {
       $('v1').textContent = 'TV DESLIGADA';
+      $('vModo').textContent = '';
       $('v2').textContent = 'aperte ⏻ para ligar';
-      $('v3').textContent = '';
-      $('vVol').innerHTML = '';
+      $('vVol').textContent = '';
     } else {
       var nome = String(st.name || '').toUpperCase();
-      $('v1').textContent = st.pool ? nome || (st.modoNome || '') : (st.ch != null ? String(st.ch).padStart(2, '0') + ' · ' : '') + nome;
-      $('v2').textContent = 'MODO ' + (st.modoNome || '—') + (st.cc ? ' · CC' : '');
-      $('v3').textContent = st.titulo || '';
-      if (st.mudo) $('vVol').innerHTML = 'MUDO';
+      $('v1').textContent = st.pool
+        ? (nome || st.modoNome || '')
+        : (st.ch != null ? 'CH ' + String(st.ch).padStart(2, '0') + ' · ' : '') + nome;
+      $('vModo').textContent = st.modoNome ? '(' + st.modoNome + ')' : '';
+      var prefix = st.paused ? '❚❚ ' : '▶ ';
+      var titLimpo = st.titulo ? String(st.titulo).replace(/^[▶❚\s]+/, '') : '';
+      $('v2').textContent = titLimpo ? prefix + titLimpo : (st.paused ? '❚❚ PAUSADO' : '▶ NO AR');
+      if (st.mudo) $('vVol').textContent = 'MUDO';
       else if (typeof st.vol === 'number') {
-        var max = st.volMax || 20, n = Math.round(st.vol / max * 10), h = '';
-        for (var i = 0; i < 10; i++) h += '<b' + (i < n ? ' class="on"' : '') + '></b>';
-        $('vVol').innerHTML = 'VOL <span class="barra">' + h + '</span>';
-      } else $('vVol').innerHTML = '';
+        var max = st.volMax || 20;
+        $('vVol').textContent = 'VOL ' + Math.round((st.vol / max) * 100) + '%';
+      } else $('vVol').textContent = '';
     }
-    marcaModo(ligada ? st.modo : '');
-    $('bPowerTxt').textContent = ligada ? 'DESLIGAR' : 'LIGAR';
-    aviso(st.game ? 'Jogo na TV: setas movem, OK pausa' : st.menu ? 'Menu aberto na TV: use as setas e OK' : st.modal ? 'Aviso na TV: OK para fechar' : '');
-    $('bCC').classList.toggle('apertada', !!st.cc);
-    if ($('folha').classList.contains('aberta')) lista();
-  }
-  function marcaModo(m) {
-    document.querySelectorAll('.modos .t').forEach(function (b) { b.classList.toggle('atual', b.dataset.m === m); });
+    $('bMute').classList.toggle('ativo', !!(ligada && st.mudo));
+    $('bGuia').classList.toggle('ativo', !!(ligada && st.guia));
+    $('bPlay').classList.toggle('ativo', !!(ligada && st.paused));
+    if ($('folhaCanais').classList.contains('aberta')) renderCanais();
   }
 
-  // teclas: toque simples + repetir segurando (volume / canal / setas)
+  // botoes com toque simples + repetir segurando
   document.querySelectorAll('[data-c]').forEach(function (b) {
     var rep = b.hasAttribute('data-rep'), t1 = null, t2 = null, ja = false;
     var vai = function () { manda(b.dataset.c, b.dataset.a); };
@@ -382,31 +648,72 @@
       if (rep) t1 = setTimeout(function () { t2 = setInterval(vai, 170); }, 450);
     });
     ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (ev) { b.addEventListener(ev, solta); });
-    // teclado / leitor de tela (sem ponteiro)
     b.addEventListener('click', function () { if (!ja) vai(); ja = false; });
   });
   document.addEventListener('contextmenu', function (e) { e.preventDefault(); });
 
-  // lista de canais
-  function lista() {
-    var el = $('lista');
-    if (!st || !st.chs || !st.chs.length) { el.innerHTML = '<p style="grid-column:1/-1;color:#7d8594">A lista aparece quando a TV estiver ligada.</p>'; return; }
-    if (st.pool) { el.innerHTML = '<p style="grid-column:1/-1;color:#7d8594">No modo ' + (st.modoNome || '') + ' a programação não é por canais. Use CH + e CH −.</p>'; return; }
+  // Gaveta CANAIS (Mini-Guia)
+  function renderCanais() {
+    var hdr = $('tituloCanais');
+    if (hdr) {
+      if (st && st.modo === 'AOVIVO') hdr.textContent = 'CANAIS · AO VIVO';
+      else hdr.textContent = 'CANAIS · ' + (st && st.modoNome ? String(st.modoNome).toUpperCase() : 'TV');
+    }
+    var el = $('listaCanais');
+    if (!st || !st.chs || !st.chs.length) {
+      el.innerHTML = '<p class="ch-vazio">A lista de canais aparece quando a TV estiver conectada.</p>';
+      return;
+    }
     el.innerHTML = st.chs.slice().sort(function (a, b) { return a[0] - b[0]; }).map(function (c) {
-      return '<button data-n="' + c[0] + '"' + (c[0] === st.ch ? ' class="atual"' : '') + '><b>' + String(c[0]).padStart(2, '0') + '</b><span>' +
-        String(c[1]).replace(/[&<>]/g, '') + '</span></button>';
+      var atual = c[0] === st.ch;
+      var prog = c[2] ? '<span class="ch-prog">' + esc(c[2]) + '</span>' : '';
+      return '<button class="ch-item' + (atual ? ' atual' : '') + '" data-n="' + c[0] + '">' +
+        '<span class="ch-num">' + String(c[0]).padStart(2, '0') + '</span>' +
+        '<span class="ch-info">' +
+          '<span class="ch-nome">' + esc(c[1]) + '</span>' +
+          prog +
+        '</span>' +
+        (atual ? '<span class="ch-dot" aria-label="No ar"></span>' : '') +
+      '</button>';
     }).join('');
   }
-  $('lista').addEventListener('click', function (e) {
+  $('listaCanais').addEventListener('click', function (e) {
     var b = e.target.closest('button[data-n]');
     if (!b) return;
+    vibra();
     var n = String(b.dataset.n).padStart(2, '0');
-    n.split('').forEach(function (d, i) { setTimeout(function () { manda('digit', d); }, i * 120); });
-    $('folha').classList.remove('aberta');
+    n.split('').forEach(function (d, i) { setTimeout(function () { manda('digit', d); }, i * 110); });
+    $('folhaCanais').classList.remove('aberta');
   });
-  $('bCanais').addEventListener('click', function () { lista(); $('folha').classList.add('aberta'); });
-  $('fechaFolha').addEventListener('click', function () { $('folha').classList.remove('aberta'); });
-  $('folha').addEventListener('click', function (e) { if (e.target === $('folha')) $('folha').classList.remove('aberta'); });
+  $('bCanais').addEventListener('click', function () { vibra(); renderCanais(); $('folhaCanais').classList.add('aberta'); });
+  $('fechaCanais').addEventListener('click', function () { $('folhaCanais').classList.remove('aberta'); });
+  $('folhaCanais').addEventListener('click', function (e) { if (e.target === $('folhaCanais')) $('folhaCanais').classList.remove('aberta'); });
+
+  // Gaveta 123 TECLADO
+  var kpBuf = '';
+  function updKp() { $('kpVisor').textContent = kpBuf ? kpBuf.padEnd(2, '_') : '--'; }
+  function enviaKp() {
+    if (!kpBuf) return;
+    var n = kpBuf.padStart(2, '0');
+    kpBuf = '';
+    updKp();
+    n.split('').forEach(function (d, i) { setTimeout(function () { manda('digit', d); }, i * 110); });
+    $('folhaTeclado').classList.remove('aberta');
+  }
+  $('kpGrid').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-d]');
+    if (!b) return;
+    vibra();
+    if (kpBuf.length >= 2) kpBuf = '';
+    kpBuf += b.dataset.d;
+    updKp();
+    if (kpBuf.length === 2) setTimeout(enviaKp, 180);
+  });
+  $('kpApaga').addEventListener('click', function () { vibra(); kpBuf = kpBuf.slice(0, -1); updKp(); });
+  $('kpIr').addEventListener('click', function () { vibra(); enviaKp(); });
+  $('bTeclado').addEventListener('click', function () { vibra(); kpBuf = ''; updKp(); $('folhaTeclado').classList.add('aberta'); });
+  $('fechaTeclado').addEventListener('click', function () { $('folhaTeclado').classList.remove('aberta'); });
+  $('folhaTeclado').addEventListener('click', function (e) { if (e.target === $('folhaTeclado')) $('folhaTeclado').classList.remove('aberta'); });
 
   render();
   conecta();

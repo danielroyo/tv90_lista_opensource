@@ -344,6 +344,30 @@ test('Ponte do Controle Remoto HTTP + WebSocket (TV <-> Celular)', async (t) => 
   const tvCmd = await tvCmdPromise;
   assert.deepEqual(tvCmd.cmds, [['chup']]);
 
+  // Todos os novos comandos do /controle devem passar pela allowlist REMOTE_CMDS
+  const novosCmds = ['up', 'down', 'left', 'right', 'funcoes', 'especial', 'guia', 'vhs', 'rew', 'ff', 'stop', 'playpause'];
+  const recebidos = new Set();
+  const todosPromise = new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`Timeout esperando comandos: ${novosCmds.filter((c) => !recebidos.has(c)).join(', ')}`)), 3000);
+    const onMsg = (raw) => {
+      const msg = JSON.parse(String(raw));
+      if (msg.cmds) {
+        for (const [cmd] of msg.cmds) {
+          if (novosCmds.includes(cmd)) recebidos.add(cmd);
+        }
+        if (recebidos.size === novosCmds.length) {
+          clearTimeout(timer);
+          tvWs.off('message', onMsg);
+          resolve();
+        }
+      }
+    };
+    tvWs.on('message', onMsg);
+  });
+  for (const c of novosCmds) celWs.send(JSON.stringify({ c }));
+  await todosPromise;
+  assert.equal(recebidos.size, novosCmds.length);
+
   // TV envia estado para Celular
   const celStPromise = new Promise((resolve) => {
     const onMsg = (raw) => {

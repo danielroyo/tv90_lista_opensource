@@ -3209,6 +3209,7 @@ const uiIco = (k) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
       if (typeof isPoolMode === 'function' && isPoolMode()) return;
       if (typeof _commercialBreak !== 'undefined' && _commercialBreak) return;
       if (typeof isTransitioning !== 'undefined' && isTransitioning) return;
+      if (window._vcrPaused) return;
       const ch = (typeof CHANNELS !== 'undefined' && Array.isArray(CHANNELS)) ? CHANNELS[currentChannel] : null;
       if (!ch || !hasChannelNumber(ch) || isVhsChannel(ch)) return;
       if (!window.TV90 || !TV90.guia || typeof TV90.guia.getNowPlaying !== 'function') return;

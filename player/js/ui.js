@@ -3258,8 +3258,7 @@ function saveAchProgress() {}
     return typeof currentMode !== 'undefined' && currentMode === 'AOVIVO' && !isVhs && !isEsp;
   }
 
-  bindVcrButton('btnVcrSlot', tuneToVhsChannel);
-  bindVcrButton('btnVcrStop', () => {
+  const vcrStopAction = () => {
     if (typeof _especialState !== 'undefined' && _especialState && typeof stopEspecial === 'function') {
       stopEspecial(false, true);
     } else {
@@ -3268,25 +3267,41 @@ function saveAchProgress() {}
         exitVhsToLastChannel();
       }
     }
-  });
-  bindVcrButton('btnVcrRew', () => {
+  };
+  const vcrRewAction = () => {
     if (isLiveLockedForVcr()) {
       if (typeof showModeOsd === 'function') showModeOsd('AO VIVO · REW/FF INDISPONÍVEL');
       return;
     }
     if (typeof vcrRewind === 'function') vcrRewind();
-  });
-  bindVcrButton('btnVcrPlay', () => {
-    if (typeof powered !== 'undefined' && !powered && typeof togglePower === 'function') togglePower();
+  };
+  const vcrPlayPauseAction = () => {
+    if (typeof vcrTogglePlayPause === 'function') vcrTogglePlayPause();
+    else if (typeof powered !== 'undefined' && !powered && typeof togglePower === 'function') togglePower();
     else if (typeof sendYTCommand === 'function') sendYTCommand('playVideo');
-  });
-  bindVcrButton('btnVcrFf', () => {
+  };
+  const vcrFfAction = () => {
     if (isLiveLockedForVcr()) {
       if (typeof showModeOsd === 'function') showModeOsd('AO VIVO · REW/FF INDISPONÍVEL');
       return;
     }
     if (typeof vcrFastForward === 'function') vcrFastForward();
-  });
+  };
+
+  window.TV90 = window.TV90 || {};
+  window.TV90.vcr = {
+    slot: tuneToVhsChannel,
+    stop: vcrStopAction,
+    rew: vcrRewAction,
+    ff: vcrFfAction,
+    playPause: vcrPlayPauseAction
+  };
+
+  bindVcrButton('btnVcrSlot', tuneToVhsChannel);
+  bindVcrButton('btnVcrStop', vcrStopAction);
+  bindVcrButton('btnVcrRew', vcrRewAction);
+  bindVcrButton('btnVcrPlay', vcrPlayPauseAction);
+  bindVcrButton('btnVcrFf', vcrFfAction);
   bindVcrButton('btnVcrGuia', () => {
     if (window.TV90 && TV90.guia && typeof TV90.guia.toggleGuiaModal === 'function') {
       TV90.guia.toggleGuiaModal();

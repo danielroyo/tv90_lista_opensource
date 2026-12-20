@@ -2609,9 +2609,43 @@ const SALA_MODE = (function() {
         }
         hideSwipeTip();
         hideOkTip();
+        const guiaOpen = !!(window.TV90 && TV90.guia && typeof TV90.guia.isGuiaOpen === 'function' && TV90.guia.isGuiaOpen());
+        if (guiaOpen && TV90.guia.handleRemoteCmd && ['back', 'ok', 'up', 'down', 'left', 'right'].includes(cmd)) {
+          TV90.guia.handleRemoteCmd(cmd);
+          return state();
+        }
         const ctx = navContext();
         const modal = modalOpen();
         switch (cmd) {
+          case 'up':
+          case 'down':
+          case 'left':
+          case 'right': {
+            if (modal) {
+              closeModalSeen(modal);
+              break;
+            }
+            if (ctx) {
+              if (ctx.type === 'adjuster') {
+                const inc = cmd === 'up' || cmd === 'right';
+                const b = ctx.el.querySelector(`[data-config-adj="${inc ? 'inc' : 'dec'}"]`);
+                if (b) b.click();
+              } else {
+                move(ctx, cmd);
+              }
+              break;
+            }
+            if (gameOn()) {
+              const gMap = { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' };
+              fakeKey(gMap[cmd]);
+              break;
+            }
+            if (powered && !waitingGesture) {
+              if (cmd === 'up' || cmd === 'down') changeChannel(cmd === 'up' ? 1 : -1);
+              else changeVolume(cmd === 'right' ? 1 : -1);
+            }
+            break;
+          }
           case 'power':
           case 'play':
             if (waitingGesture) {
@@ -2724,6 +2758,7 @@ const SALA_MODE = (function() {
             break;
           case 'modes':
             if (!powered || waitingGesture || introRunning || gameOn()) break;
+            if (guiaOpen && TV90.guia.closeGuiaModal) TV90.guia.closeGuiaModal();
             if (typeof menuOpen !== 'undefined' && menuOpen && menuScreen === 'modos') {
               closeMenu();
               break;
@@ -2733,6 +2768,77 @@ const SALA_MODE = (function() {
             menuScreen = 'modos';
             salaModesDirect = true;
             renderMenu();
+            focusEl = null;
+            refreshFocus();
+            break;
+          case 'funcoes':
+            if (!powered || waitingGesture || introRunning || gameOn()) break;
+            if (guiaOpen && TV90.guia.closeGuiaModal) TV90.guia.closeGuiaModal();
+            if (typeof menuOpen !== 'undefined' && menuOpen && menuScreen === 'funcoes') {
+              closeMenu();
+              break;
+            }
+            if (modal) closeInfoModal();
+            openSalaMenu();
+            menuScreen = 'funcoes';
+            salaModesDirect = false;
+            renderMenu();
+            focusEl = null;
+            refreshFocus();
+            break;
+          case 'especial':
+            if (!powered || waitingGesture || introRunning || gameOn()) break;
+            if (guiaOpen && TV90.guia.closeGuiaModal) TV90.guia.closeGuiaModal();
+            if (typeof menuOpen !== 'undefined' && menuOpen && menuScreen === 'especial') {
+              closeMenu();
+              break;
+            }
+            if (modal) closeInfoModal();
+            openSalaMenu();
+            menuScreen = 'especial';
+            salaModesDirect = false;
+            renderMenu();
+            focusEl = null;
+            refreshFocus();
+            break;
+          case 'guia':
+            if (!powered || waitingGesture || introRunning || gameOn()) break;
+            if (modal) closeInfoModal();
+            if (typeof menuOpen !== 'undefined' && menuOpen) closeMenu();
+            if (window.TV90 && TV90.guia && typeof TV90.guia.toggleGuiaModal === 'function') {
+              TV90.guia.toggleGuiaModal();
+            }
+            break;
+          case 'vhs':
+            if (!powered || waitingGesture || introRunning || gameOn()) break;
+            if (guiaOpen && TV90.guia.closeGuiaModal) TV90.guia.closeGuiaModal();
+            if (modal) closeInfoModal();
+            if (typeof menuOpen !== 'undefined' && menuOpen) closeMenu();
+            if (window.TV90 && TV90.vcr && typeof TV90.vcr.slot === 'function') TV90.vcr.slot();
+            break;
+          case 'rew':
+            if (!powered || waitingGesture || introRunning || gameOn()) break;
+            if (window.TV90 && TV90.vcr && typeof TV90.vcr.rew === 'function') TV90.vcr.rew();
+            break;
+          case 'ff':
+            if (!powered || waitingGesture || introRunning || gameOn()) break;
+            if (window.TV90 && TV90.vcr && typeof TV90.vcr.ff === 'function') TV90.vcr.ff();
+            break;
+          case 'stop':
+            if (!powered || waitingGesture || introRunning || gameOn()) break;
+            if (guiaOpen && TV90.guia.closeGuiaModal) {
+              TV90.guia.closeGuiaModal();
+              break;
+            }
+            if (window.TV90 && TV90.vcr && typeof TV90.vcr.stop === 'function') TV90.vcr.stop();
+            break;
+          case 'playpause':
+            if (waitingGesture) {
+              startIntro();
+              break;
+            }
+            if (introRunning) break;
+            if (typeof vcrTogglePlayPause === 'function') vcrTogglePlayPause();
             break;
           case 'tvfs':
             if (TVLEVE_BRAIN) {

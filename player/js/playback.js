@@ -564,10 +564,25 @@ function ytPodeReusar() {
   return !!(f && f.contentWindow && f.isConnected && !f.classList.contains('tv90-pre') && f.src && f.src !== 'about:blank');
 }
 
+window._vcrPaused = false;
+
+window.vcrTogglePlayPause = function vcrTogglePlayPause() {
+  if (typeof powered !== 'undefined' && !powered) {
+    if (typeof togglePower === 'function') togglePower();
+    return;
+  }
+  window._vcrPaused = !window._vcrPaused;
+  sendYTCommand(window._vcrPaused ? 'pauseVideo' : 'playVideo');
+  const txt = window._vcrPaused ? '❚❚ PAUSE' : '▶ PLAY';
+  if (typeof showModeOsd === 'function') showModeOsd(txt);
+  else if (typeof osdText === 'function') osdText(txt, 2000);
+};
+
 function ytTrocaNoPlayer(id, start) {
   const f = document.getElementById('ytplayer');
   f.dataset.tv90Vid = id;
   _ytStaleUntil = Date.now() + 700;
+  window._vcrPaused = false;
   sendYTCommand('loadVideoById', [{
     videoId: id,
     startSeconds: Math.max(0, Math.floor(start || 0))

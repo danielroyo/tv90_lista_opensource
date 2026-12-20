@@ -256,9 +256,11 @@ if (/[?&]cast(=|&|$)/.test(location.search) && window.top === window) {
   <header class="tv90-topbar" id="tv90Topbar">
     <div class="tv90-topbar-inner">
       <div class="tv90-brand">
-        <span class="tv90-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
         <div class="tv90-brand-text">
-          <span class="tv90-brand-name">TV 90</span>
+          <div class="tv90-brand-logo">
+            <span class="tv90-brand-name">TV 90 - Fork</span>
+            <span class="tv90-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+          </div>
           <span class="tv90-brand-sub">A TV dos Anos 90 Online</span>
         </div>
       </div>
@@ -382,7 +384,7 @@ if (/[?&]cast(=|&|$)/.test(location.search) && window.top === window) {
    </div>
    <div aria-label="Rebobinar" class="btn btn-vcr-rew" id="btnVcrRew" title="Rebobinar (00:00) [">
    </div>
-   <div aria-label="Play" class="btn btn-vcr-play" id="btnVcrPlay" title="Play">
+   <div aria-label="Play / Pause" class="btn btn-vcr-play" id="btnVcrPlay" title="Play / Pause">
    </div>
    <div aria-label="Avançar" class="btn btn-vcr-ff" id="btnVcrFf" title="Próximo vídeo ]">
    </div>

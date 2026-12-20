@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME = 'tv90-shell-v1';
+const CACHE_NAME = 'tv90-shell-v2';
 const SHELL_ASSETS = [
   '/',
   '/index.html',
@@ -59,8 +59,8 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Assets estáticos: cache-first com fallback para rede
-  if (url.pathname.startsWith('/player/')) {
+  // Mídias imutáveis: cache-first com fallback para rede
+  if (url.pathname.startsWith('/player/assets/')) {
     event.respondWith(
       caches.match(req).then((cached) => {
         if (cached) return cached;

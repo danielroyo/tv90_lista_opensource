@@ -887,6 +887,53 @@
     }
   }
 
+  function handleRemoteCmd(cmd) {
+    if (!_guiaOpen) return false;
+    const indices = getNumberedChannelIndices();
+    if (!indices.length) return false;
+    if (cmd === 'back') {
+      closeGuiaModal();
+      return true;
+    }
+    if (cmd === 'ok') {
+      tuneFromGuia(_selectedChIdx);
+      return true;
+    }
+    if (cmd === 'right') {
+      const pos = indices.indexOf(_selectedChIdx);
+      _selectedChIdx = indices[(pos + 1) % indices.length];
+      _focusedRowIdx = -1;
+      renderGuia();
+      return true;
+    }
+    if (cmd === 'left') {
+      const pos = indices.indexOf(_selectedChIdx);
+      _selectedChIdx = indices[(pos - 1 + indices.length) % indices.length];
+      _focusedRowIdx = -1;
+      renderGuia();
+      return true;
+    }
+    if (cmd === 'down') {
+      const rows = _modalEl ? _modalEl.querySelectorAll('.guia-row') : [];
+      if (rows.length) {
+        _focusedRowIdx = Math.min(rows.length - 1, _focusedRowIdx + 1);
+        renderGuia();
+        _modalEl.querySelector(`.guia-row[data-row-idx="${_focusedRowIdx}"]`)?.scrollIntoView({ block: 'nearest' });
+      }
+      return true;
+    }
+    if (cmd === 'up') {
+      const rows = _modalEl ? _modalEl.querySelectorAll('.guia-row') : [];
+      if (rows.length) {
+        _focusedRowIdx = Math.max(0, _focusedRowIdx - 1);
+        renderGuia();
+        _modalEl.querySelector(`.guia-row[data-row-idx="${_focusedRowIdx}"]`)?.scrollIntoView({ block: 'nearest' });
+      }
+      return true;
+    }
+    return false;
+  }
+
   function openGuiaModal() {
     ensureModalDom();
     const indices = getNumberedChannelIndices();
@@ -939,6 +986,7 @@
     closeGuiaModal,
     toggleGuiaModal,
     isGuiaOpen,
+    handleRemoteCmd,
     refresh: () => {
       clearCache();
       if (_guiaOpen) renderGuia();

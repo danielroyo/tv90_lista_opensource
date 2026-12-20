@@ -9190,8 +9190,9 @@ body.skin-canguru {
   gap: 16px;
 }
 .tv90-brand { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
-.tv90-bars { display: flex; flex-direction: column; gap: 2.5px; width: 18px; }
-.tv90-bars i { display: block; height: 2.5px; border-radius: 1px; }
+.tv90-brand-logo { display: inline-flex; flex-direction: column; width: fit-content; }
+.tv90-bars { display: flex; flex-direction: row; gap: 2px; height: 3.5px; width: 100%; margin: 2px 0 3px; }
+.tv90-bars i { flex: 1; display: block; height: 100%; border-radius: 1px; }
 .tv90-bars i:nth-child(1) { background: #fff; }
 .tv90-bars i:nth-child(2) { background: #ffd840; }
 .tv90-bars i:nth-child(3) { background: #30ff30; }

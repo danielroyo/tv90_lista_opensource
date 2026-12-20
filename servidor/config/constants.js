@@ -55,8 +55,12 @@ const VALID_HORARIOS = ['MANHA', 'TARDE', 'NOITE', 'MADRUGADA'];
 const DEFAULT_HORARIOS = ['MANHA', 'TARDE', 'NOITE'];
 
 const REMOTE_CMDS = new Set([
-  'power', 'play', 'back', 'menu', 'ok', 'chup', 'chdown', 'next', 'prev',
-  'volup', 'voldown', 'mute', 'digit', 'modes', 'info', 'clock', 'shortcut',
+  'power', 'play', 'playpause', 'back', 'menu', 'ok',
+  'up', 'down', 'left', 'right',
+  'chup', 'chdown', 'next', 'prev',
+  'volup', 'voldown', 'mute', 'digit',
+  'modes', 'funcoes', 'especial', 'guia', 'vhs', 'rew', 'ff', 'stop',
+  'info', 'clock', 'shortcut',
   'numpad', 'how', 'shortcuts', 'achievements', 'credits', 'tvfs', 'fs'
 ]);
 

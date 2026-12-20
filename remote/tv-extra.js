@@ -94,9 +94,36 @@
       o.mudo = !!isMuted;
       o.cc = typeof ccOn !== 'undefined' && ccOn ? 1 : 0;
       o.pool = typeof isPoolMode === 'function' && isPoolMode() ? 1 : 0;
+      o.paused = !!window._vcrPaused;
+      o.guia = !!(window.TV90 && TV90.guia && typeof TV90.guia.isGuiaOpen === 'function' && TV90.guia.isGuiaOpen());
       if (typeof CHANNELS !== 'undefined') {
-        o.chs = CHANNELS.filter(function (c) { return c && !c.hidden && !c.egg; })
-          .map(function (c) { return [c.number, String(c.name || '')]; });
+        var nowMs = Date.now();
+        var isLive = typeof currentMode !== 'undefined' && currentMode === 'AOVIVO';
+        var chList = [];
+        for (var i = 0; i < CHANNELS.length; i++) {
+          var c = CHANNELS[i];
+          if (!c || c.hidden || c.egg || c.agregadorTipo || c.number == null || c.number === 99) continue;
+          var nowTitle = '';
+          try {
+            if (isLive) {
+              if (window.TV90 && TV90.guia && typeof TV90.guia.getNowPlaying === 'function') {
+                var info = TV90.guia.getNowPlaying(i, nowMs);
+                if (info && info.isOffAir) nowTitle = 'FORA DO AR';
+                else if (info && info.isCommercialBreak) nowTitle = 'INTERVALO';
+                else if (info && info.item) {
+                  var raw = info.item.show_name || info.item.title || (info.videoObj && (info.videoObj.show_name || info.videoObj.title)) || '';
+                  nowTitle = String(raw).replace(/\s+/g, ' ').trim().slice(0, 60);
+                }
+              }
+            } else if (typeof channelState !== 'undefined' && channelState[i] && channelState[i].videoIndex >= 0 && c.videos && c.videos[channelState[i].videoIndex]) {
+              var v = c.videos[channelState[i].videoIndex];
+              var vRaw = (typeof v === 'object' ? (v.show_name || v.title) : '') || '';
+              nowTitle = String(vRaw).replace(/\s+/g, ' ').trim().slice(0, 60);
+            }
+          } catch (e) {}
+          chList.push([c.number, String(c.name || ''), nowTitle]);
+        }
+        o.chs = chList;
       }
       var tit = document.getElementById('osdVideoTitle');
       if (tit && tit.textContent.trim()) o.titulo = tit.textContent.replace(/\s+/g, ' ').trim().slice(0, 140);
